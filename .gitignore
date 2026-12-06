@@ -1,1 +1,177 @@
+# ============================================================================
+# Node.js / JavaScript / TypeScript
+# ============================================================================
+node_modules/
+jspm_packages/
+web_modules/
+dist/
+build/
+.next/
+out/
+.npm/
+.yarn/
+.yarn/cache/
+.yarn/unplugged/
+.yarn/build-state.yml
+.yarn/install-state.gz
+.pnp.*
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Test and coverage output
+coverage/
+*.lcov
+.nyc_output/
+test-results/
+playwright-report/
+blob-report/
+junit.xml
+*.tsbuildinfo
+.eslintcache
+.cache/
+.parcel-cache/
+.turbo/
+
+# ============================================================================
+# Environment files, secrets, keys and credentials
+# Safe example templates are explicitly kept tracked.
+# ============================================================================
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+secrets/
+**/secrets/
+**/.secrets/
+.secret
+*.env
+*.pem
+*.key
+*.p12
+*.pfx
+*.asc
+*.keystore
+*.wallet
+*private-key*
+*secret-key*
+credentials.json
+*-credentials.json
+service-account*.json
+
+# ============================================================================
+# Python backend (if a helper service is added later)
+# ============================================================================
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+ENV/
+.python-version
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+pip-wheel-metadata/
+
+# ============================================================================
+# Solidity / Hardhat / generated contract output
+# ============================================================================
+artifacts/
+cache/
+typechain-types/
+coverage.json
+.coverage_artifacts/
+.coverage_contracts/
+.hardhat/
+deployments/localhost/
+chain-data/
+anvil-data/
+
+# ============================================================================
+# Unity generated folders (keep project assets and Packages/manifest.json)
+# ============================================================================
+Library/
+Temp/
+Obj/
+Logs/
+Build/
+Builds/
+UserSettings/
+MemoryCaptures/
+Recordings/
+*.csproj
+*.sln
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+SysInfo.txt
+
+# ============================================================================
+# IDE and editors
+# ============================================================================
+.idea/
+*.iml
+*.ipr
+*.iws
+.project
+.classpath
+.settings/
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+*.swp
+*.swo
+*~
+
+# ============================================================================
+# Operating system files
+# ============================================================================
+.DS_Store
+.AppleDouble
+.LSOverride
+Thumbs.db
+ehthumbs.db
+desktop.ini
+$RECYCLE.BIN/
+*.lnk
+
+# ============================================================================
+# Database, Redis and runtime-generated data
+# ============================================================================
+*.db
+*.sqlite
+*.sqlite3
+*.dump
+*.sql.gz
+pgdata/
+postgres-data/
+redis-data/
+dump.rdb
+*.rdb
+*.aof
+uploads/
+tmp/
+temp/
+.tmp/
+pids/
+*.pid
+
+
+# Docs
 docs/*
