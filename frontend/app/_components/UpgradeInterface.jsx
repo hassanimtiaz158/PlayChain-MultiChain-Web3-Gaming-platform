@@ -1,0 +1,47 @@
+"use client";
+
+import { useState } from "react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { useAccount, useChainId } from "wagmi";
+import { apiGet, apiPost } from "@/lib/api/client";
+import TransactionStatus from "@/app/_components/TransactionStatus";
+
+export default function UpgradeInterface() {
+  const { address } = useAccount();
+  const chainId = useChainId();
+  const [txHash, setTxHash] = useState(null);
+
+  const { data: upgrades = [] } = useQuery({
+    queryKey: ["upgrades", chainId],
+    retry: 0,
+    queryFn: () => apiGet(`/config/upgrades?chainId=${chainId}`),
+  });
+
+  const buy = useMutation({
+    mutationFn: (upgrade) =>
+      apiPost("/upgrades", { wallet: address, chainId, upgradeId: upgrade.id }),
+    onSuccess: (data) => setTxHash(data.txHash ?? null),
+  });
+
+  return (
+    <section className="flex flex-col gap-2">
+      <h2 className="text-lg">Upgrades</h2>
+      {!Array.isArray(upgrades) || upgrades.length === 0 ? (
+        <p>No upgrades configured.</p>
+      ) : (
+        upgrades.map((upgrade) => (
+          <button
+            key={upgrade.id}
+            className="text-left text-[var(--color-text-brand)]"
+            disabled={!address || buy.isPending}
+            onClick={() => buy.mutate(upgrade)}
+          >
+            {upgrade.name ?? upgrade.id} — {upgrade.price ?? "price on request"}
+          </button>
+        ))
+      )}
+      {buy.error && <p>{buy.error.message}</p>}
+      <TransactionStatus hash={txHash} chainId={chainId} />
+    </section>
+  );
+}
