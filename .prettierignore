@@ -1,0 +1,15 @@
+node_modules/
+.next/
+dist/
+build/
+coverage/
+artifacts/
+cache/
+typechain-types/
+public/build/
+test-results/
+playwright-report/
+package-lock.json
+yarn.lock
+pnpm-lock.yaml
+docs/

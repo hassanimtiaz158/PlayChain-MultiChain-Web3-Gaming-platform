@@ -3,14 +3,30 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=24",
+    "npm": ">=11"
+  },
+  "scripts": {
+    "compile": "hardhat compile",
+    "test": "hardhat test",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
   "dependencies": {
     "@openzeppelin/contracts": "^5.6.1"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@nomicfoundation/hardhat-toolbox-viem": "^5.0.7",
     "@types/node": "^24.19.4",
+    "globals": "^17.15.0",
     "hardhat": "^3.24.0",
+    "prettier": "^3.10.2",
     "typescript": "^5.9.3",
+    "typescript-eslint": "^8.74.0",
     "viem": "^2.58.10"
   },
   "allowScripts": {
