@@ -1,0 +1,215 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id        String   @id @default(uuid())
+  status    String   @default("active")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Wallet {
+  id        String   @id @default(uuid())
+  userId    String
+  address   String
+  chainId   Int
+  createdAt DateTime @default(now())
+
+  @@unique([address, chainId])
+  @@index([userId])
+}
+
+model Session {
+  id           String   @id @default(uuid())
+  userId       String
+  walletAddress String
+  chainId      Int
+  nonce        String   @unique
+  consumed     Boolean  @default(false)
+  tokenHash    String?
+  expiresAt    DateTime
+  createdAt    DateTime @default(now())
+
+  @@index([walletAddress, chainId])
+}
+
+model Network {
+  chainId   Int      @id
+  name      String
+  gameplay  Boolean  @default(true)
+  rpcUrl    String?
+  createdAt DateTime @default(now())
+}
+
+model GameSession {
+  id        String   @id @default(uuid())
+  userId    String
+  chainId   Int
+  status    String   @default("created")
+  createdAt DateTime @default(now())
+  endedAt   DateTime?
+
+  @@index([userId, chainId])
+}
+
+model GameEvent {
+  id           String   @id @default(uuid())
+  gameSessionId String
+  eventType    String
+  payload      String
+  createdAt    DateTime @default(now())
+
+  @@index([gameSessionId])
+}
+
+model PlayerScore {
+  id        String   @id @default(uuid())
+  gameSessionId String
+  userId    String
+  chainId   Int
+  score     Int
+  createdAt DateTime @default(now())
+
+  @@index([chainId, score])
+}
+
+model PlayerProgress {
+  id        String   @id @default(uuid())
+  userId    String
+  chainId   Int
+  level     Int      @default(1)
+  energy    Int      @default(0)
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, chainId])
+}
+
+model Leaderboard {
+  id        String   @id @default(uuid())
+  chainId   Int
+  period    String
+  userId    String
+  score     Int
+  rank      Int
+  createdAt DateTime @default(now())
+
+  @@index([chainId, period, rank])
+}
+
+model TokenTransaction {
+  id        String   @id @default(uuid())
+  userId    String
+  chainId   Int
+  txHash    String
+  type      String
+  amount    String
+  status    String   @default("submitted")
+  createdAt DateTime @default(now())
+
+  @@unique([chainId, txHash])
+}
+
+model TokenBalance {
+  id        String   @id @default(uuid())
+  userId    String
+  chainId   Int
+  balance   String   @default("0")
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, chainId])
+}
+
+model RewardRecord {
+  id        String   @id @default(uuid())
+  userId    String
+  chainId   Int
+  amount    String
+  status    String   @default("eligible")
+  txHash    String?
+  createdAt DateTime @default(now())
+
+  @@index([userId, chainId])
+}
+
+model Purchase {
+  id        String   @id @default(uuid())
+  userId    String
+  chainId   Int
+  packageId String
+  amount    String
+  status    String   @default("submitted")
+  createdAt DateTime @default(now())
+}
+
+model Upgrade {
+  id        String   @id @default(uuid())
+  userId    String
+  chainId   Int
+  upgradeId String
+  level     Int      @default(1)
+  createdAt DateTime @default(now())
+}
+
+model PlayerBoost {
+  id        String   @id @default(uuid())
+  userId    String
+  chainId   Int
+  boostType String
+  value     String
+  expiresAt DateTime?
+  createdAt DateTime @default(now())
+}
+
+model BridgeTransaction {
+  id        String   @id @default(uuid())
+  userId    String
+  route     String
+  amount    String
+  status    String   @default("CREATED")
+  sourceTx  String?
+  destTx    String?
+  createdAt DateTime @default(now())
+
+  @@index([userId, status])
+}
+
+model ContractEvent {
+  id        String   @id @default(uuid())
+  chainId   Int
+  txHash    String
+  logIndex  Int
+  eventName String
+  payload   String
+  createdAt DateTime @default(now())
+
+  @@unique([chainId, txHash, logIndex])
+}
+
+model GameConfiguration {
+  id        String   @id @default(uuid())
+  key       String   @unique
+  value     String
+  updatedAt DateTime @updatedAt
+}
+
+model AdminUser {
+  id        String   @id @default(uuid())
+  address   String   @unique
+  role      String   @default("admin")
+  createdAt DateTime @default(now())
+}
+
+model AdminAuditLog {
+  id        String   @id @default(uuid())
+  adminId   String
+  action    String
+  payload   String
+  createdAt DateTime @default(now())
+
+  @@index([adminId])
+}

@@ -174,4 +174,8 @@ pids/
 
 
 # Docs
+docs
 docs/*
+
+diagrams
+diagrams/*

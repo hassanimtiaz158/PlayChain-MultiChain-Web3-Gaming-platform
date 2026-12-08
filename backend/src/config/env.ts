@@ -1,0 +1,42 @@
+import "dotenv/config";
+import { z } from "zod";
+
+const envSchema = z.object({
+  NODE_ENV: z
+    .enum(["development", "test", "production"])
+    .default("development"),
+  HOST: z.string().default("0.0.0.0"),
+  PORT: z.coerce.number().int().positive().default(3001),
+
+  DATABASE_URL: z
+    .string()
+    .min(1)
+    .default(
+      "postgresql://postgres:postgres@localhost:5432/playchain?schema=public",
+    ),
+
+  JWT_SECRET: z.string().min(1).default("dev-only-jwt-secret"),
+  SESSION_SECRET: z.string().min(1).default("dev-only-session-secret"),
+  AUTH_NONCE_TTL_SECONDS: z.coerce.number().int().positive().default(300),
+
+  REDIS_URL: z.string().default("redis://localhost:6379"),
+  CORS_ORIGIN: z.string().default("http://localhost:3000"),
+
+  ETHEREUM_RPC_URL: z.string().default("https://ethereum-rpc.publicnode.com"),
+  BSC_RPC_URL: z.string().default("https://bsc.drpc.org"),
+  GATELAYER_RPC_URL: z
+    .string()
+    .default("https://gatelayer-mainnet.gatenode.cc"),
+
+  WHITE_TOKEN_ETHEREUM_ADDRESS: z.string().default(""),
+  WHITE_TOKEN_BSC_ADDRESS: z.string().default(""),
+  GATELAYER_ORIGINAL_TOKEN_ADDRESS: z.string().default(""),
+  GAME_PAYMENT_ETHEREUM_ADDRESS: z.string().default(""),
+  GAME_PAYMENT_BSC_ADDRESS: z.string().default(""),
+});
+
+export const env = envSchema.parse(process.env);
+
+if (env.NODE_ENV === "production" && env.JWT_SECRET === "dev-only-jwt-secret") {
+  throw new Error("JWT_SECRET must be changed before production deployment");
+}
