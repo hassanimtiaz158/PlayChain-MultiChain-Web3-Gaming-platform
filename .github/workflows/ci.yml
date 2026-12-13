@@ -38,7 +38,13 @@ jobs:
         working-directory: ${{ matrix.directory }}
 
     steps:
-      - uses: actions/checkout@v4
+      # This repository uses Git SHA-256 object format. checkout@v4 cannot
+      # initialise a matching repository; v6 supports it. GIT_DEFAULT_HASH
+      # keeps any internal git init in SHA-256 mode.
+      - name: Checkout
+        uses: actions/checkout@v6.0.3
+        env:
+          GIT_DEFAULT_HASH: sha256
 
       - uses: actions/setup-node@v4
         with:
