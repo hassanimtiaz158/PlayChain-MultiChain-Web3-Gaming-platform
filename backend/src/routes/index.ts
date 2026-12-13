@@ -38,9 +38,13 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   await app.register(scoresModule, { prefix: "/api/v1/scores" });
   await app.register(leaderboardsModule, { prefix: "/api/v1/leaderboard" });
   await app.register(tokenTransactionsModule, { prefix: "/api/v1/token" });
+  await app.register(tokenTransactionsModule, {
+    prefix: "/api/v1/transactions",
+  });
   await app.register(rewardsModule, { prefix: "/api/v1/rewards" });
   await app.register(purchasesModule, { prefix: "/api/v1/purchases" });
   await app.register(upgradesModule, { prefix: "/api/v1/upgrades" });
+  await app.register(upgradesModule, { prefix: "/api/v1/config/upgrades" });
   await app.register(boostsModule, { prefix: "/api/v1/boosts" });
   await app.register(bridgeTransactionsModule, { prefix: "/api/v1/bridge" });
   await app.register(administrationModule, { prefix: "/api/v1/admin" });

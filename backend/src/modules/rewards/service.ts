@@ -1,4 +1,5 @@
 import { prisma } from "../../lib/prisma.js";
+import { NotFoundError } from "../../lib/errors.js";
 
 export class RewardService {
   list(userId?: string) {
@@ -16,5 +17,19 @@ export class RewardService {
       where: { id },
       data: { status: "claimed", txHash },
     });
+  }
+
+  async claimByWallet(walletAddress: string, chainId: number, txHash?: string) {
+    const wallet = await prisma.wallet.findFirst({
+      where: { address: walletAddress, chainId },
+    });
+    if (!wallet) throw new NotFoundError("Wallet not found");
+
+    const reward = await prisma.rewardRecord.findFirst({
+      where: { userId: wallet.userId, chainId, status: "eligible" },
+    });
+    if (!reward) throw new NotFoundError("No eligible reward found");
+
+    return this.claim(reward.id, txHash ?? "pending");
   }
 }

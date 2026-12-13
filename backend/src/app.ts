@@ -17,7 +17,10 @@ import { logger } from "./lib/logger.js";
 import { registerRoutes } from "./routes/index.js";
 
 export async function buildApp() {
-  const app = Fastify({ logger: false });
+  const app = Fastify({
+    logger: false,
+    routerOptions: { ignoreTrailingSlash: true },
+  });
 
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);

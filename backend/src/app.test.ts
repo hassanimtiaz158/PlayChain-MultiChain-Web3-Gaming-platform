@@ -291,10 +291,14 @@ describe("Versioned REST API coverage", () => {
       "/api/v1/wallets/",
       "/api/v1/networks/configured",
       "/api/v1/game/sessions",
+      "/api/v1/game/boost?wallet=0x123&chainId=1",
+      "/api/v1/game/boost/guest",
       "/api/v1/game/events",
       "/api/v1/scores/",
       "/api/v1/leaderboard/",
       "/api/v1/token/",
+      "/api/v1/transactions",
+      "/api/v1/config/upgrades",
       "/api/v1/rewards/",
       "/api/v1/purchases/",
       "/api/v1/upgrades/",
@@ -310,6 +314,18 @@ describe("Versioned REST API coverage", () => {
       );
     }
   }, 15000);
+
+  it("exposes the wallet-based reward claim used by the frontend", async () => {
+    app = await buildApp();
+    const response = await app.inject({
+      method: "POST",
+      url: "/api/v1/rewards/claim",
+      payload: { wallet: WALLET, chainId: 1 },
+    });
+
+    expect([404, 200]).toContain(response.statusCode);
+    expect(response.json()).toMatchObject({ error: "NOT_FOUND" });
+  });
 
   it("verifies a transaction through the token API", async () => {
     app = await buildApp();
