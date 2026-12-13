@@ -32,7 +32,10 @@ export class GameSessionService {
       where: { userId: wallet.userId, chainId },
     });
     return boosts.reduce(
-      (stats, boost) => ({
+      (
+        stats: { HP: number; Armor: number; Speed: number; Luck: number },
+        boost: { boostType: string; value: string },
+      ) => ({
         ...stats,
         [boost.boostType]: Number(boost.value) || 0,
       }),
