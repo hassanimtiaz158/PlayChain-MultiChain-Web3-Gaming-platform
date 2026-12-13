@@ -1,6 +1,6 @@
-import { NotImplementedError } from "../lib/errors.js";
+import { NotFoundError } from "../lib/errors.js";
 
-export const notImplemented =
-  (resource: string) => async (): Promise<never> => {
-    throw new NotImplementedError(resource);
-  };
+export function requireFound<T>(value: T | null, message: string): T {
+  if (value === null) throw new NotFoundError(message);
+  return value;
+}

@@ -47,7 +47,7 @@ export async function verifyTransactionReceipt(
 
   return {
     verified: true,
-    chainId: receipt.chainId,
+    chainId: getChainConfig(chainKey)?.id ?? 0,
     blockNumber: receipt.blockNumber,
     transactionHash: receipt.transactionHash,
     contractAddress: receipt.to,

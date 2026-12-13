@@ -11,6 +11,10 @@ export class NetworkService {
     return Object.values(CHAIN_CONFIG);
   }
 
+  findByChainId(chainId: number) {
+    return prisma.network.findUnique({ where: { chainId } });
+  }
+
   health() {
     return getAllRpcHealth();
   }

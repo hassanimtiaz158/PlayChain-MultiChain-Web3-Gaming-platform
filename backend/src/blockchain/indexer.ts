@@ -24,7 +24,7 @@ export class ContractEventIndexer {
 
     let indexed = 0;
     for (const event of events) {
-      if (!event.transactionHash || event.logIndex === undefined) continue;
+      if (!event.transactionHash || event.logIndex == null) continue;
 
       await prisma.contractEvent.upsert({
         where: {
@@ -39,8 +39,10 @@ export class ContractEventIndexer {
           txHash: event.transactionHash,
           logIndex: event.logIndex,
           eventName,
-          payload: JSON.stringify(event.args ?? {}, (_key, value) =>
-            typeof value === "bigint" ? value.toString() : value,
+          payload: JSON.stringify(
+            "args" in event ? (event.args ?? {}) : {},
+            (_key, value) =>
+              typeof value === "bigint" ? value.toString() : value,
           ),
         },
         update: {},

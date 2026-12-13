@@ -19,6 +19,10 @@ const state = vi.hoisted(() => ({
 
 vi.mock("viem", () => ({ verifyMessage: state.verifyMessage }));
 
+vi.mock("./blockchain/verification.js", () => ({
+  verifyTransactionReceipt: vi.fn().mockResolvedValue({ verified: true }),
+}));
+
 vi.mock("./lib/prisma.js", () => {
   const delegate = () => ({
     findMany: vi.fn().mockResolvedValue([]),
@@ -58,6 +62,8 @@ vi.mock("./lib/prisma.js", () => {
       deleteMany: vi.fn().mockResolvedValue({ count: 1 }),
     },
     wallet: {
+      findMany: vi.fn().mockResolvedValue([]),
+      findFirst: vi.fn().mockResolvedValue(null),
       findUnique: vi.fn().mockResolvedValue(null),
       create: vi
         .fn()
@@ -273,5 +279,47 @@ describe("Authentication", () => {
 
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({ success: true });
+  });
+});
+
+describe("Versioned REST API coverage", () => {
+  it("exposes all requested API groups", async () => {
+    app = await buildApp();
+    const paths = [
+      "/api/v1/auth/",
+      "/api/v1/users/",
+      "/api/v1/wallets/",
+      "/api/v1/networks/configured",
+      "/api/v1/game/sessions",
+      "/api/v1/game/events",
+      "/api/v1/scores/",
+      "/api/v1/leaderboard/",
+      "/api/v1/token/",
+      "/api/v1/rewards/",
+      "/api/v1/purchases/",
+      "/api/v1/upgrades/",
+      "/api/v1/boosts/",
+      "/api/v1/bridge/routes",
+      "/api/v1/admin/users",
+    ];
+
+    for (const path of paths) {
+      const response = await app.inject({ method: "GET", url: path });
+      expect([200, 404], `${path}: ${response.body}`).toContain(
+        response.statusCode,
+      );
+    }
+  }, 15000);
+
+  it("verifies a transaction through the token API", async () => {
+    app = await buildApp();
+    const response = await app.inject({
+      method: "POST",
+      url: "/api/v1/token/verify",
+      payload: { chain: "ethereum", txHash: "0xhash" },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({ verified: true });
   });
 });

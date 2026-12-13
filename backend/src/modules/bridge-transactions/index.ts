@@ -1,6 +1,6 @@
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
-import { NotFoundError } from "../../lib/errors.js";
+import { requireFound } from "../helpers.js";
 import { BridgeTransactionService } from "./service.js";
 
 const service = new BridgeTransactionService();
@@ -9,9 +9,19 @@ const createSchema = z.object({
   route: z.string().min(1),
   amount: z.string().min(1),
 });
+const querySchema = z.object({
+  route: z.string().min(1),
+  amount: z.string().min(1),
+});
 
 export const bridgeTransactionsModule: FastifyPluginAsync = async (app) => {
+  app.get("/routes", async () => service.routes());
+  app.get("/quote", async (request) => {
+    const query = querySchema.parse(request.query);
+    return service.quote(query.route, query.amount);
+  });
   app.get("/", async () => service.list());
+  app.get("/history", async () => service.list());
 
   app.post("/", async (request) => {
     const body = createSchema.parse(request.body);
@@ -20,8 +30,9 @@ export const bridgeTransactionsModule: FastifyPluginAsync = async (app) => {
 
   app.get("/:id", async (request) => {
     const { id } = request.params as { id: string };
-    const transaction = await service.findById(id);
-    if (!transaction) throw new NotFoundError("Bridge transaction not found");
-    return transaction;
+    return requireFound(
+      await service.findById(id),
+      "Bridge transaction not found",
+    );
   });
 };

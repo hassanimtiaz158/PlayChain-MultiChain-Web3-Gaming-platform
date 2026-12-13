@@ -8,4 +8,8 @@ export class WalletService {
   create(data: { userId: string; address: string; chainId: number }) {
     return prisma.wallet.create({ data });
   }
+
+  findByAddress(address: string) {
+    return prisma.wallet.findFirst({ where: { address } });
+  }
 }

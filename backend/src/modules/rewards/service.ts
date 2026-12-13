@@ -7,6 +7,10 @@ export class RewardService {
     });
   }
 
+  findById(id: string) {
+    return prisma.rewardRecord.findUnique({ where: { id } });
+  }
+
   claim(id: string, txHash: string) {
     return prisma.rewardRecord.update({
       where: { id },

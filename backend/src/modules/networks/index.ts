@@ -1,5 +1,6 @@
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
+import { requireFound } from "../helpers.js";
 import { NetworkService } from "./service.js";
 
 const service = new NetworkService();
@@ -9,11 +10,19 @@ const upsertSchema = z.object({
   gameplay: z.boolean().optional(),
   rpcUrl: z.string().optional(),
 });
+const chainIdSchema = z.object({ chainId: z.coerce.number().int() });
 
 export const networksModule: FastifyPluginAsync = async (app) => {
   app.get("/", async () => service.list());
   app.get("/configured", async () => service.configured());
   app.get("/health", async () => service.health());
+  app.get("/:chainId", async (request) => {
+    const { chainId } = chainIdSchema.parse(request.params);
+    return requireFound(
+      await service.findByChainId(chainId),
+      "Network not found",
+    );
+  });
 
   app.put("/", async (request) => {
     const body = upsertSchema.parse(request.body);

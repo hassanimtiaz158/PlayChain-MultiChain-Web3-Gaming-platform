@@ -13,4 +13,8 @@ export class ScoreService {
   }) {
     return prisma.playerScore.create({ data });
   }
+
+  findById(id: string) {
+    return prisma.playerScore.findUnique({ where: { id } });
+  }
 }

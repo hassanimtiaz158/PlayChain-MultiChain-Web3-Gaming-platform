@@ -7,6 +7,10 @@ export class BoostService {
     });
   }
 
+  findById(id: string) {
+    return prisma.playerBoost.findUnique({ where: { id } });
+  }
+
   create(data: {
     userId: string;
     chainId: number;

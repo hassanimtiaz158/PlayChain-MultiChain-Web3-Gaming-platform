@@ -16,6 +16,11 @@ const balanceSchema = z.object({
   chain: z.enum(["ethereum", "bsc", "gatelayer"]),
   walletAddress: z.string().min(1),
 });
+const verifySchema = z.object({
+  chain: z.enum(["ethereum", "bsc", "gatelayer"]),
+  txHash: z.string().min(1),
+  confirmations: z.number().int().nonnegative().optional(),
+});
 
 export const tokenTransactionsModule: FastifyPluginAsync = async (app) => {
   app.get("/", async (request) => {
@@ -48,6 +53,11 @@ export const tokenTransactionsModule: FastifyPluginAsync = async (app) => {
         error: true,
       };
     }
+  });
+
+  app.post("/verify", async (request) => {
+    const body = verifySchema.parse(request.body);
+    return service.verify(body.chain as ChainKey, body.txHash);
   });
 
   app.get("/:hash", async (request) => {
