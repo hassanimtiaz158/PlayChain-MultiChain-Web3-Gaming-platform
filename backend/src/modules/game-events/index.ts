@@ -10,7 +10,12 @@ const createSchema = z.object({
 });
 
 export const gameEventsModule: FastifyPluginAsync = async (app) => {
-  app.get("/", async () => service.list());
+  app.get("/", async (request) => {
+    const query = z
+      .object({ chainId: z.coerce.number().int().optional() })
+      .parse(request.query);
+    return service.list(query.chainId);
+  });
 
   app.post("/", async (request) => {
     const body = createSchema.parse(request.body);

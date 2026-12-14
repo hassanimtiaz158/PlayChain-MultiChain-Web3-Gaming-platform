@@ -68,6 +68,7 @@ model Network {
   wallets          Wallet[]
   sessions         Session[]
   gameSessions     GameSession[]
+  gameEvents       GameEvent[]
   progress         PlayerProgress[]
   scores           PlayerScore[]
   leaderboards     Leaderboard[]
@@ -100,15 +101,18 @@ model GameSession {
 }
 
 model GameEvent {
-  id           String   @id @default(uuid())
+  id            String   @id @default(uuid())
   gameSessionId String
-  eventType    String
-  payload      String
-  createdAt    DateTime @default(now())
+  chainId       Int
+  eventType     String
+  payload       String
+  createdAt     DateTime @default(now())
 
-  gameSession  GameSession @relation(fields: [gameSessionId], references: [id], onDelete: Cascade)
+  gameSession   GameSession @relation(fields: [gameSessionId], references: [id], onDelete: Cascade)
+  network       Network     @relation(fields: [chainId], references: [chainId])
 
   @@index([gameSessionId])
+  @@index([chainId, eventType])
 }
 
 model PlayerScore {

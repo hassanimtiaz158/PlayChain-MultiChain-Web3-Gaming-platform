@@ -3,8 +3,10 @@ import { z } from "zod";
 import { getTokenBalance } from "../../blockchain/contracts.js";
 import { getChainConfig, type ChainKey } from "../../blockchain/config.js";
 import { TokenTransactionService } from "./service.js";
+import { TokenBalanceService } from "./balance-service.js";
 
 const service = new TokenTransactionService();
+const balanceService = new TokenBalanceService();
 const querySchema = z.object({
   chainId: z.coerce.number().int().optional(),
 });
@@ -20,6 +22,15 @@ const verifySchema = z.object({
   chain: z.enum(["ethereum", "bsc", "gatelayer"]),
   txHash: z.string().min(1),
   confirmations: z.number().int().nonnegative().optional(),
+});
+const snapshotSchema = z.object({
+  userId: z.string().min(1),
+  chainId: z.number().int(),
+  balance: z.string().min(1),
+});
+const snapshotQuerySchema = z.object({
+  userId: z.string().optional(),
+  chainId: z.coerce.number().int().optional(),
 });
 
 export const tokenTransactionsModule: FastifyPluginAsync = async (app) => {
@@ -53,6 +64,16 @@ export const tokenTransactionsModule: FastifyPluginAsync = async (app) => {
         error: true,
       };
     }
+  });
+
+  app.get("/snapshots", async (request) => {
+    const query = snapshotQuerySchema.parse(request.query);
+    return balanceService.list(query.userId, query.chainId);
+  });
+
+  app.put("/snapshot", async (request) => {
+    const body = snapshotSchema.parse(request.body);
+    return balanceService.snapshot(body.userId, body.chainId, body.balance);
   });
 
   app.post("/verify", async (request) => {
