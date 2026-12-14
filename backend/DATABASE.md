@@ -30,6 +30,9 @@ Migrations:
 
 - `20261214000000_init` — 20 PRD entities
 - `20261214020000_relations` — foreign keys, indexes and unique constraints
+- `20261214030000_bridge_relations` — bridge source/destination chain links
+
+Relationship reference: `RELATIONSHIPS.md`
 
 ```powershell
 npm run prisma:generate     # generate Prisma Client

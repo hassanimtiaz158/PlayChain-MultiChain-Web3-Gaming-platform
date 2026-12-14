@@ -8,6 +8,7 @@ const createSchema = z.object({
   userId: z.string().min(1),
   route: z.string().min(1),
   amount: z.string().min(1),
+  chainId: z.number().int().optional(),
 });
 const querySchema = z.object({
   route: z.string().min(1),

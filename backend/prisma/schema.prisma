@@ -77,7 +77,9 @@ model Network {
   purchases        Purchase[]
   upgrades         Upgrade[]
   boosts           PlayerBoost[]
-  bridgeTransactions BridgeTransaction[]
+  bridgeGeneral    BridgeTransaction[] @relation("BridgeGeneralChain")
+  bridgeSources    BridgeTransaction[] @relation("BridgeSourceChain")
+  bridgeDestinations BridgeTransaction[] @relation("BridgeDestinationChain")
   contractEvents   ContractEvent[]
 }
 
@@ -245,20 +247,25 @@ model PlayerBoost {
 }
 
 model BridgeTransaction {
-  id        String   @id @default(uuid())
-  userId    String
-  chainId   Int?
-  route     String
-  amount    String
-  status    String   @default("CREATED")
-  sourceTx  String?
-  destTx    String?
-  createdAt DateTime @default(now())
+  id                String   @id @default(uuid())
+  userId            String
+  chainId           Int?
+  sourceChainId     Int?
+  destinationChainId Int?
+  route             String
+  amount            String
+  status            String   @default("CREATED")
+  sourceTx          String?
+  destTx            String?
+  createdAt         DateTime @default(now())
 
-  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  network   Network? @relation(fields: [chainId], references: [chainId])
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  network           Network? @relation("BridgeGeneralChain", fields: [chainId], references: [chainId])
+  sourceNetwork     Network? @relation("BridgeSourceChain", fields: [sourceChainId], references: [chainId])
+  destinationNetwork Network? @relation("BridgeDestinationChain", fields: [destinationChainId], references: [chainId])
 
   @@index([userId, status])
+  @@index([sourceChainId, destinationChainId])
 }
 
 model ContractEvent {
