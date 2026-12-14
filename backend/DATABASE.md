@@ -26,7 +26,10 @@ For staging, copy `.env.staging.example` to `.env` on the staging host with real
 ## Prisma
 
 Schema: `prisma/schema.prisma`
-Initial migration: `prisma/migrations/20261214000000_init/migration.sql`
+Migrations:
+
+- `20261214000000_init` — 20 PRD entities
+- `20261214020000_relations` — foreign keys, indexes and unique constraints
 
 ```powershell
 npm run prisma:generate     # generate Prisma Client

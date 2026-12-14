@@ -7,10 +7,24 @@ datasource db {
 }
 
 model User {
-  id        String   @id @default(uuid())
-  status    String   @default("active")
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id               String             @id @default(uuid())
+  status           String             @default("active")
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+
+  wallets          Wallet[]
+  sessions         Session[]
+  gameSessions     GameSession[]
+  progress         PlayerProgress[]
+  scores           PlayerScore[]
+  leaderboards     Leaderboard[]
+  tokenTransactions TokenTransaction[]
+  tokenBalances    TokenBalance[]
+  rewards          RewardRecord[]
+  purchases        Purchase[]
+  upgrades         Upgrade[]
+  boosts           PlayerBoost[]
+  bridgeTransactions BridgeTransaction[]
 }
 
 model Wallet {
@@ -19,6 +33,9 @@ model Wallet {
   address   String
   chainId   Int
   createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  network   Network  @relation(fields: [chainId], references: [chainId])
 
   @@unique([address, chainId])
   @@index([userId])
@@ -35,6 +52,9 @@ model Session {
   expiresAt    DateTime
   createdAt    DateTime @default(now())
 
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  network      Network  @relation(fields: [chainId], references: [chainId])
+
   @@index([walletAddress, chainId])
 }
 
@@ -44,6 +64,21 @@ model Network {
   gameplay  Boolean  @default(true)
   rpcUrl    String?
   createdAt DateTime @default(now())
+
+  wallets          Wallet[]
+  sessions         Session[]
+  gameSessions     GameSession[]
+  progress         PlayerProgress[]
+  scores           PlayerScore[]
+  leaderboards     Leaderboard[]
+  tokenTransactions TokenTransaction[]
+  tokenBalances    TokenBalance[]
+  rewards          RewardRecord[]
+  purchases        Purchase[]
+  upgrades         Upgrade[]
+  boosts           PlayerBoost[]
+  bridgeTransactions BridgeTransaction[]
+  contractEvents   ContractEvent[]
 }
 
 model GameSession {
@@ -53,6 +88,11 @@ model GameSession {
   status    String   @default("created")
   createdAt DateTime @default(now())
   endedAt   DateTime?
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  network   Network    @relation(fields: [chainId], references: [chainId])
+  events    GameEvent[]
+  scores    PlayerScore[]
 
   @@index([userId, chainId])
 }
@@ -64,18 +104,25 @@ model GameEvent {
   payload      String
   createdAt    DateTime @default(now())
 
+  gameSession  GameSession @relation(fields: [gameSessionId], references: [id], onDelete: Cascade)
+
   @@index([gameSessionId])
 }
 
 model PlayerScore {
-  id        String   @id @default(uuid())
+  id            String   @id @default(uuid())
   gameSessionId String
-  userId    String
-  chainId   Int
-  score     Int
-  createdAt DateTime @default(now())
+  userId        String
+  chainId       Int
+  score         Int
+  createdAt     DateTime @default(now())
+
+  gameSession   GameSession @relation(fields: [gameSessionId], references: [id], onDelete: Cascade)
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  network       Network     @relation(fields: [chainId], references: [chainId])
 
   @@index([chainId, score])
+  @@index([userId, chainId])
 }
 
 model PlayerProgress {
@@ -85,6 +132,9 @@ model PlayerProgress {
   level     Int      @default(1)
   energy    Int      @default(0)
   updatedAt DateTime @updatedAt
+
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  network   Network @relation(fields: [chainId], references: [chainId])
 
   @@unique([userId, chainId])
 }
@@ -98,6 +148,10 @@ model Leaderboard {
   rank      Int
   createdAt DateTime @default(now())
 
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  network   Network @relation(fields: [chainId], references: [chainId])
+
+  @@unique([chainId, period, userId])
   @@index([chainId, period, rank])
 }
 
@@ -111,7 +165,11 @@ model TokenTransaction {
   status    String   @default("submitted")
   createdAt DateTime @default(now())
 
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  network   Network @relation(fields: [chainId], references: [chainId])
+
   @@unique([chainId, txHash])
+  @@index([userId, chainId])
 }
 
 model TokenBalance {
@@ -120,6 +178,9 @@ model TokenBalance {
   chainId   Int
   balance   String   @default("0")
   updatedAt DateTime @updatedAt
+
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  network   Network @relation(fields: [chainId], references: [chainId])
 
   @@unique([userId, chainId])
 }
@@ -133,6 +194,9 @@ model RewardRecord {
   txHash    String?
   createdAt DateTime @default(now())
 
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  network   Network @relation(fields: [chainId], references: [chainId])
+
   @@index([userId, chainId])
 }
 
@@ -144,6 +208,11 @@ model Purchase {
   amount    String
   status    String   @default("submitted")
   createdAt DateTime @default(now())
+
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  network   Network @relation(fields: [chainId], references: [chainId])
+
+  @@index([userId, chainId])
 }
 
 model Upgrade {
@@ -153,6 +222,11 @@ model Upgrade {
   upgradeId String
   level     Int      @default(1)
   createdAt DateTime @default(now())
+
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  network   Network @relation(fields: [chainId], references: [chainId])
+
+  @@unique([userId, chainId, upgradeId])
 }
 
 model PlayerBoost {
@@ -163,17 +237,26 @@ model PlayerBoost {
   value     String
   expiresAt DateTime?
   createdAt DateTime @default(now())
+
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  network   Network @relation(fields: [chainId], references: [chainId])
+
+  @@index([userId, chainId])
 }
 
 model BridgeTransaction {
   id        String   @id @default(uuid())
   userId    String
+  chainId   Int?
   route     String
   amount    String
   status    String   @default("CREATED")
   sourceTx  String?
   destTx    String?
   createdAt DateTime @default(now())
+
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  network   Network? @relation(fields: [chainId], references: [chainId])
 
   @@index([userId, status])
 }
@@ -186,6 +269,8 @@ model ContractEvent {
   eventName String
   payload   String
   createdAt DateTime @default(now())
+
+  network   Network @relation(fields: [chainId], references: [chainId])
 
   @@unique([chainId, txHash, logIndex])
 }
@@ -202,6 +287,8 @@ model AdminUser {
   address   String   @unique
   role      String   @default("admin")
   createdAt DateTime @default(now())
+
+  auditLogs AdminAuditLog[]
 }
 
 model AdminAuditLog {
@@ -210,6 +297,8 @@ model AdminAuditLog {
   action    String
   payload   String
   createdAt DateTime @default(now())
+
+  admin     AdminUser @relation(fields: [adminId], references: [id], onDelete: Cascade)
 
   @@index([adminId])
 }
