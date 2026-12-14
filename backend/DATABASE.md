@@ -35,6 +35,13 @@ Migrations:
 
 Relationship reference: `RELATIONSHIPS.md`
 
+Data integrity:
+
+- Foreign keys, unique constraints and indexes are defined in `prisma/schema.prisma`.
+- Critical flows (wallet login, reward claim) use `prisma.$transaction`.
+- List endpoints support `page` and `limit` query parameters.
+- No historical user or game records are imported by any migration.
+
 ```powershell
 npm run prisma:generate     # generate Prisma Client
 npm run db:migrate          # dev: create/apply migrations

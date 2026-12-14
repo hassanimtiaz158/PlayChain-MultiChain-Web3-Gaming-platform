@@ -60,32 +60,34 @@ export class AuthService {
     }).catch(() => false);
     if (!valid) throw new UnauthorizedError("Invalid wallet signature");
 
-    const wallet = await prisma.wallet.findUnique({
-      where: {
-        address_chainId: { address: walletAddress, chainId },
-      },
-    });
-
-    let user;
-    if (wallet) {
-      const existing = await prisma.user.findUnique({
-        where: { id: wallet.userId },
+    return prisma.$transaction(async (tx) => {
+      const wallet = await tx.wallet.findUnique({
+        where: {
+          address_chainId: { address: walletAddress, chainId },
+        },
       });
-      if (!existing) throw new NotFoundError("User not found");
-      user = existing;
-    } else {
-      user = await prisma.user.create({ data: {} });
-      await prisma.wallet.create({
-        data: { userId: user.id, address: walletAddress, chainId },
+
+      let user;
+      if (wallet) {
+        const existing = await tx.user.findUnique({
+          where: { id: wallet.userId },
+        });
+        if (!existing) throw new NotFoundError("User not found");
+        user = existing;
+      } else {
+        user = await tx.user.create({ data: {} });
+        await tx.wallet.create({
+          data: { userId: user.id, address: walletAddress, chainId },
+        });
+      }
+
+      const updated = await tx.session.update({
+        where: { id: session.id },
+        data: { userId: user.id, consumed: true },
       });
-    }
 
-    const updated = await prisma.session.update({
-      where: { id: session.id },
-      data: { userId: user.id, consumed: true },
+      return { user, session: updated };
     });
-
-    return { user, session: updated };
   }
 
   async getUser(id: string) {

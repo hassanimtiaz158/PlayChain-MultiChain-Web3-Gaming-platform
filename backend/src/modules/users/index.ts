@@ -1,5 +1,6 @@
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
+import { paginationSchema } from "../../lib/pagination.js";
 import { requireFound } from "../helpers.js";
 import { UserService } from "./service.js";
 
@@ -8,7 +9,14 @@ const createSchema = z.object({ status: z.string().optional() });
 const updateSchema = z.object({ status: z.string().min(1) });
 
 export const usersModule: FastifyPluginAsync = async (app) => {
-  app.get("/", async () => service.list());
+  app.get("/", async (request) => {
+    const query = request.query as { page?: unknown; limit?: unknown };
+    const pagination =
+      query.page !== undefined || query.limit !== undefined
+        ? paginationSchema.parse(query)
+        : undefined;
+    return service.list(pagination);
+  });
 
   app.post("/", async (request) => {
     const body = createSchema.parse(request.body);

@@ -1,3 +1,5 @@
+import { readFileSync, readdirSync } from "node:fs";
+import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildApp } from "./app.js";
@@ -75,12 +77,18 @@ vi.mock("./lib/prisma.js", () => {
       create: vi.fn().mockResolvedValue({ id: "user-1" }),
       findUnique: vi.fn().mockResolvedValue({ id: "user-1" }),
       findMany: vi.fn().mockResolvedValue([]),
+      count: vi.fn().mockResolvedValue(0),
     },
   };
 
   return {
     prisma: new Proxy(prisma, {
-      get: (target, prop) => target[prop as keyof typeof target] ?? delegate(),
+      get: (target, prop) => {
+        if (prop === "$transaction") {
+          return (fn: (tx: typeof prisma) => Promise<unknown>) => fn(prisma);
+        }
+        return target[prop as keyof typeof target] ?? delegate();
+      },
     }),
   };
 });
@@ -337,5 +345,50 @@ describe("Versioned REST API coverage", () => {
 
     expect(response.statusCode).toBe(200);
     expect(response.json()).toMatchObject({ verified: true });
+  });
+});
+
+describe("Data integrity", () => {
+  it("returns paginated list results when page or limit is supplied", async () => {
+    app = await buildApp();
+    const response = await app.inject({
+      method: "GET",
+      url: "/api/v1/users?page=1&limit=2",
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({
+      data: [],
+      meta: { page: 1, limit: 2, total: 0, totalPages: 0 },
+    });
+  });
+
+  it("does not import historical user or game records", () => {
+    const dir = path.join(process.cwd(), "prisma", "migrations");
+    const sql = readdirSync(dir, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .flatMap((entry) => {
+        const file = path.join(dir, entry.name, "migration.sql");
+        try {
+          return [readFileSync(file, "utf8")];
+        } catch {
+          return [];
+        }
+      })
+      .join("\n");
+
+    expect(sql).not.toMatch(/INSERT\s+INTO\s+"User"/i);
+    expect(sql).not.toMatch(/INSERT\s+INTO\s+"GameSession"/i);
+  });
+
+  it("defines foreign keys, unique constraints and indexes in the schema", () => {
+    const schema = readFileSync(
+      path.join(process.cwd(), "prisma", "schema.prisma"),
+      "utf8",
+    );
+
+    expect(schema).toContain("@relation");
+    expect(schema).toContain("@@unique");
+    expect(schema).toContain("@@index");
   });
 });

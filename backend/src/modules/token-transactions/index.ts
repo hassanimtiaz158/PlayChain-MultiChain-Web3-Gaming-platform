@@ -1,5 +1,6 @@
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
+import { paginationSchema } from "../../lib/pagination.js";
 import { getTokenBalance } from "../../blockchain/contracts.js";
 import { getChainConfig, type ChainKey } from "../../blockchain/config.js";
 import { TokenTransactionService } from "./service.js";
@@ -35,8 +36,17 @@ const snapshotQuerySchema = z.object({
 
 export const tokenTransactionsModule: FastifyPluginAsync = async (app) => {
   app.get("/", async (request) => {
-    const query = querySchema.parse(request.query);
-    return service.list(query.chainId);
+    const raw = request.query as {
+      chainId?: unknown;
+      page?: unknown;
+      limit?: unknown;
+    };
+    const query = querySchema.parse(raw);
+    const pagination =
+      raw.page !== undefined || raw.limit !== undefined
+        ? paginationSchema.parse(raw)
+        : undefined;
+    return service.list(query.chainId, pagination);
   });
 
   app.get("/balance", async (request) => {

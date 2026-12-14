@@ -1,12 +1,25 @@
 import { verifyTransactionReceipt } from "../../blockchain/verification.js";
 import type { ChainKey } from "../../blockchain/config.js";
+import {
+  paginated,
+  paginationArgs,
+  type Pagination,
+} from "../../lib/pagination.js";
 import { prisma } from "../../lib/prisma.js";
 
 export class TokenTransactionService {
-  list(chainId?: number) {
-    return prisma.tokenTransaction.findMany({
-      where: chainId ? { chainId } : undefined,
-    });
+  async list(chainId?: number, pagination?: Pagination) {
+    const where = chainId ? { chainId } : undefined;
+    if (!pagination) return prisma.tokenTransaction.findMany({ where });
+
+    const [items, total] = await Promise.all([
+      prisma.tokenTransaction.findMany({
+        ...paginationArgs(pagination),
+        where,
+      }),
+      prisma.tokenTransaction.count({ where }),
+    ]);
+    return paginated(items, total, pagination);
   }
 
   findByHash(chainId: number, txHash: string) {
