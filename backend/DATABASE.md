@@ -1,0 +1,59 @@
+# PlayChain Database
+
+## Provision local development database
+
+Docker is required.
+
+```powershell
+cd backend
+docker compose -f docker-compose.db.yml up -d
+```
+
+This starts `playchain-postgres` on `127.0.0.1:5433` with:
+
+- database: `playchain_dev`
+- user: `playchain`
+- password: `playchain_dev`
+
+The data volume `playchain_postgres_data` persists between container restarts.
+
+## Configure credentials
+
+Copy `.env.development.example` to `.env` in `backend/`. The `.env` file is git-ignored.
+
+For staging, copy `.env.staging.example` to `.env` on the staging host with real secrets. Development and staging must use **different databases** and **different JWT secrets**.
+
+## Prisma
+
+Schema: `prisma/schema.prisma`
+Initial migration: `prisma/migrations/20261214000000_init/migration.sql`
+
+```powershell
+npm run prisma:generate     # generate Prisma Client
+npm run db:migrate          # dev: create/apply migrations
+npm run db:migrate:deploy   # staging/production: apply checked-in migrations
+npm run db:status           # show migration status
+```
+
+## Backup and restore
+
+PowerShell (Windows):
+
+```powershell
+npm run db:backup
+npm run db:restore -- .\backups\playchain_20261214_120000.dump
+```
+
+Bash (Linux/macOS):
+
+```bash
+npm run db:backup
+npm run db:restore -- backups/playchain_20261214_120000.dump
+```
+
+Backups are written to `backend/backups/` (git-ignored). Schedule `db:backup` daily in staging/production and copy dumps to external storage.
+
+## Notes
+
+- The schema has 20 tables matching the PRD, with unique constraints and indexes.
+- No user data from the original MattleFun deployment is imported.

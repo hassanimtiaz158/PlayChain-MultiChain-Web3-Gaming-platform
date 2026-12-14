@@ -17,6 +17,11 @@
     "test": "vitest run --passWithNoTests",
     "postinstall": "prisma generate",
     "prisma:generate": "prisma generate",
+    "db:migrate": "prisma migrate dev",
+    "db:migrate:deploy": "prisma migrate deploy",
+    "db:status": "prisma migrate status",
+    "db:backup": "powershell -File scripts/backup-db.ps1",
+    "db:restore": "powershell -File scripts/restore-db.ps1",
     "prisma:migrate": "prisma migrate dev"
   },
   "dependencies": {
