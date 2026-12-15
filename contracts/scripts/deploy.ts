@@ -15,6 +15,11 @@ async function main() {
   const bridgeRole = await token.read.BRIDGE_ROLE();
   await token.write.grantRole([bridgeRole, deployer.account.address]);
 
+  const adapter = process.env.DESTINATION_ADAPTER_ADDRESS;
+  if (adapter) {
+    await token.write.grantRole([bridgeRole, adapter as `0x${string}`]);
+  }
+
   console.log(
     JSON.stringify(
       {
