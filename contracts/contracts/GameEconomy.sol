@@ -7,7 +7,9 @@ import { AccessControl } from "@openzeppelin/contracts/access/AccessControl.sol"
 import { Pausable } from "@openzeppelin/contracts/utils/Pausable.sol";
 import { ReentrancyGuard } from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 
-/// @title PlayChain on-chain economy for payments, rewards, upgrades and boosts
+/// @title PlayChain game economy
+/// @notice Single contract for payments, purchases, rewards, upgrades and boosts.
+/// @dev Config is stored in mappings so no proxy or per-feature contracts are needed.
 contract GameEconomy is AccessControl, Pausable, ReentrancyGuard {
     using SafeERC20 for IERC20;
 
@@ -15,13 +17,23 @@ contract GameEconomy is AccessControl, Pausable, ReentrancyGuard {
 
     IERC20 public immutable token;
 
+    mapping(uint256 id => uint256 price) public packagePrices;
+    mapping(uint256 id => uint256 price) public upgradePrices;
+    mapping(uint256 id => uint256 price) public boostPrices;
+    mapping(uint256 id => uint256 amount) public rewardAmounts;
+
     mapping(address player => uint256 level) public upgradeLevel;
     mapping(address player => uint256 until) public boostUntil;
 
     event Payment(address indexed player, uint256 amount);
-    event Reward(address indexed player, uint256 amount);
-    event UpgradePurchased(address indexed player, uint256 level);
-    event BoostActivated(address indexed player, uint256 until);
+    event Purchase(address indexed player, uint256 indexed packageId, uint256 price);
+    event Reward(address indexed player, uint256 indexed rewardId, uint256 amount);
+    event UpgradePurchased(address indexed player, uint256 indexed upgradeId, uint256 level);
+    event BoostActivated(address indexed player, uint256 indexed boostId, uint256 until);
+    event ConfigUpdated(string indexed key, uint256 indexed id, uint256 value);
+
+    error NotConfigured();
+    error ZeroAmount();
 
     constructor(address tokenAddress, address admin) {
         token = IERC20(tokenAddress);
@@ -29,26 +41,73 @@ contract GameEconomy is AccessControl, Pausable, ReentrancyGuard {
         _grantRole(GAME_ROLE, admin);
     }
 
+    // ----- Gameplay operations -----
+
     function pay(uint256 amount) external whenNotPaused nonReentrant {
+        if (amount == 0) revert ZeroAmount();
         token.safeTransferFrom(_msgSender(), address(this), amount);
         emit Payment(_msgSender(), amount);
     }
 
-    function reward(address player, uint256 amount) external onlyRole(GAME_ROLE) whenNotPaused nonReentrant {
-        token.safeTransfer(player, amount);
-        emit Reward(player, amount);
+    function purchase(uint256 packageId) external whenNotPaused nonReentrant {
+        uint256 price = packagePrices[packageId];
+        if (price == 0) revert NotConfigured();
+        token.safeTransferFrom(_msgSender(), address(this), price);
+        emit Purchase(_msgSender(), packageId, price);
     }
 
-    function buyUpgrade(uint256 price) external whenNotPaused nonReentrant {
+    function reward(address player, uint256 rewardId)
+        external
+        onlyRole(GAME_ROLE)
+        whenNotPaused
+        nonReentrant
+    {
+        uint256 amount = rewardAmounts[rewardId];
+        if (amount == 0) revert NotConfigured();
+        token.safeTransfer(player, amount);
+        emit Reward(player, rewardId, amount);
+    }
+
+    function buyUpgrade(uint256 upgradeId) external whenNotPaused nonReentrant {
+        uint256 price = upgradePrices[upgradeId];
+        if (price == 0) revert NotConfigured();
         token.safeTransferFrom(_msgSender(), address(this), price);
         upgradeLevel[_msgSender()] += 1;
-        emit UpgradePurchased(_msgSender(), upgradeLevel[_msgSender()]);
+        emit UpgradePurchased(_msgSender(), upgradeId, upgradeLevel[_msgSender()]);
     }
 
-    function activateBoost(uint256 cost, uint256 duration) external whenNotPaused nonReentrant {
+    function activateBoost(uint256 boostId, uint256 duration)
+        external
+        whenNotPaused
+        nonReentrant
+    {
+        uint256 cost = boostPrices[boostId];
+        if (cost == 0) revert NotConfigured();
         token.safeTransferFrom(_msgSender(), address(this), cost);
         boostUntil[_msgSender()] = block.timestamp + duration;
-        emit BoostActivated(_msgSender(), boostUntil[_msgSender()]);
+        emit BoostActivated(_msgSender(), boostId, boostUntil[_msgSender()]);
+    }
+
+    // ----- Administrative configuration -----
+
+    function setPackagePrice(uint256 id, uint256 price) external onlyRole(DEFAULT_ADMIN_ROLE) {
+        packagePrices[id] = price;
+        emit ConfigUpdated("package", id, price);
+    }
+
+    function setUpgradePrice(uint256 id, uint256 price) external onlyRole(DEFAULT_ADMIN_ROLE) {
+        upgradePrices[id] = price;
+        emit ConfigUpdated("upgrade", id, price);
+    }
+
+    function setBoostPrice(uint256 id, uint256 price) external onlyRole(DEFAULT_ADMIN_ROLE) {
+        boostPrices[id] = price;
+        emit ConfigUpdated("boost", id, price);
+    }
+
+    function setRewardAmount(uint256 id, uint256 amount) external onlyRole(DEFAULT_ADMIN_ROLE) {
+        rewardAmounts[id] = amount;
+        emit ConfigUpdated("reward", id, amount);
     }
 
     function pause() external onlyRole(DEFAULT_ADMIN_ROLE) {

@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import { network } from "hardhat";
 
 describe("GameEconomy", () => {
-  it("handles payments, rewards, upgrades and boosts", async () => {
+  it("handles payments, purchases, rewards, upgrades and boosts", async () => {
     const { viem } = await network.create();
     const [admin, player] = await viem.getWalletClients();
 
@@ -19,25 +19,50 @@ describe("GameEconomy", () => {
       admin.account.address,
     ]);
 
-    await token.write.approve([economy.address, 500n], {
+    await economy.write.setPackagePrice([1n, 50n]);
+    await economy.write.setUpgradePrice([2n, 100n]);
+    await economy.write.setBoostPrice([3n, 100n]);
+    await economy.write.setRewardAmount([4n, 50n]);
+
+    await token.write.approve([economy.address, 1_000n], {
       account: player.account,
     });
 
     await economy.write.pay([100n], { account: player.account });
-    assert.equal(await token.read.balanceOf([economy.address]), 100n);
-
-    await economy.write.reward([player.account.address, 50n]);
-    assert.equal(await token.read.balanceOf([player.account.address]), 950n);
-
-    await economy.write.buyUpgrade([100n], { account: player.account });
-    assert.equal(await economy.read.upgradeLevel([player.account.address]), 1n);
-
-    await economy.write.activateBoost([100n, 3600n], {
+    await economy.write.purchase([1n], { account: player.account });
+    await economy.write.reward([player.account.address, 4n]);
+    await economy.write.buyUpgrade([2n], { account: player.account });
+    await economy.write.activateBoost([3n, 3_600n], {
       account: player.account,
     });
+
+    assert.equal(await token.read.balanceOf([economy.address]), 300n);
+    assert.equal(await token.read.balanceOf([player.account.address]), 700n);
+    assert.equal(await economy.read.upgradeLevel([player.account.address]), 1n);
     const until = (await economy.read.boostUntil([
       player.account.address,
     ])) as bigint;
     assert.ok(until > 0n);
+  });
+
+  it("restricts configuration to admins and pauses operations", async () => {
+    const { viem } = await network.create();
+    const [admin, player] = await viem.getWalletClients();
+
+    const token = await viem.deployContract("PlayChainToken", [
+      admin.account.address,
+    ]);
+    const economy = await viem.deployContract("GameEconomy", [
+      token.address,
+      admin.account.address,
+    ]);
+
+    await assert.rejects(
+      economy.write.setPackagePrice([1n, 50n], { account: player.account }),
+    );
+
+    await economy.write.pause();
+    await assert.rejects(economy.write.pay([1n], { account: player.account }));
+    await economy.write.unpause();
   });
 });

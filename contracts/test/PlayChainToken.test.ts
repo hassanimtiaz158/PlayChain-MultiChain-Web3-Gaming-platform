@@ -10,6 +10,11 @@ describe("PlayChainToken", () => {
     const token = await viem.deployContract("PlayChainToken", [
       admin.account.address,
     ]);
+
+    assert.equal(await token.read.name(), "WHITE");
+    assert.equal(await token.read.symbol(), "$WHITE");
+    assert.equal(await token.read.decimals(), 18);
+
     const bridgeRole = await token.read.BRIDGE_ROLE();
 
     await assert.rejects(
