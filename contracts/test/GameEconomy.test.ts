@@ -87,6 +87,19 @@ describe("GameEconomy", () => {
     await assert.rejects(
       economy.write.setPackagePrice([1n, 50n], { account: player.account }),
     );
+    await assert.rejects(
+      economy.write.purchase([99n, 1n], { account: player.account }),
+    );
+    await assert.rejects(
+      economy.write.pay([0n, 2n], { account: player.account }),
+    );
+
+    await economy.write.setRewardAmount([1n, 10n]);
+    await assert.rejects(
+      economy.write.reward([player.account.address, 1n, 3n], {
+        account: player.account,
+      }),
+    );
 
     await economy.write.pause();
     await assert.rejects(
