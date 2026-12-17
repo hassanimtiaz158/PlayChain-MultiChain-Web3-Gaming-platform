@@ -262,6 +262,7 @@ model BridgeTransaction {
   statusUpdatedAt   DateTime @default(now())
   attempts          Int      @default(1)
   lastError         String?
+  delayedSince      DateTime?
   sourceTx          String?
   destTx            String?
   createdAt         DateTime @default(now())

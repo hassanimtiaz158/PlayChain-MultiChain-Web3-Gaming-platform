@@ -111,4 +111,58 @@ describe("Bridge state machine", () => {
       service.transition("bridge-1", { status: "SOURCE_PENDING" }),
     ).rejects.toMatchObject({ code: "INVALID_TRANSITION" });
   });
+
+  it("handles failures, retries, refunds, delays and reconciliation", async () => {
+    const service = new BridgeTransactionService();
+    const base = {
+      id: "bridge-1",
+      sourceTx: null,
+      destTx: null,
+    };
+
+    spies.findUnique.mockResolvedValue({ ...base, status: "CREATED" });
+    await service.fail("bridge-1", "rpc timeout");
+    expect(spies.update.mock.calls.at(-1)?.[0].data).toMatchObject({
+      status: "FAILED",
+      lastError: "rpc timeout",
+    });
+
+    spies.findUnique.mockResolvedValue({ ...base, status: "FAILED" });
+    await service.retry("bridge-1", "source");
+    expect(spies.update.mock.calls.at(-1)?.[0].data).toMatchObject({
+      status: "SOURCE_PENDING",
+      lastError: null,
+    });
+
+    spies.findUnique.mockResolvedValue({ ...base, status: "FAILED" });
+    await service.requestRefund("bridge-1", "message lost");
+    expect(spies.update.mock.calls.at(-1)?.[0].data).toMatchObject({
+      status: "REFUND_PENDING",
+      lastError: "message lost",
+    });
+
+    spies.findUnique.mockResolvedValue({ ...base, status: "REFUND_PENDING" });
+    await service.completeRefund("bridge-1");
+    expect(spies.update.mock.calls.at(-1)?.[0].data).toMatchObject({
+      status: "REFUNDED",
+    });
+
+    spies.findUnique.mockResolvedValue({ ...base, status: "MESSAGE_PENDING" });
+    await service.markDelayed("bridge-1");
+    expect(
+      spies.update.mock.calls.at(-1)?.[0].data.delayedSince,
+    ).toBeInstanceOf(Date);
+
+    spies.findUnique.mockResolvedValue({ ...base, status: "SOURCE_CONFIRMED" });
+    await service.reconcile("bridge-1", {
+      sourceTx: "0xsource",
+      destTx: "0xdest",
+      onChainStatus: "MESSAGE_PENDING",
+    });
+    expect(spies.update.mock.calls.at(-1)?.[0].data).toMatchObject({
+      status: "MESSAGE_PENDING",
+      sourceTx: "0xsource",
+      destTx: "0xdest",
+    });
+  });
 });

@@ -107,6 +107,55 @@ export class BridgeTransactionService {
     return prisma.bridgeTransaction.findUnique({ where: { id } });
   }
 
+  fail(id: string, error: string) {
+    return this.transition(id, { status: "FAILED", error });
+  }
+
+  retry(id: string, stage: "source" | "message" | "destination") {
+    const status =
+      stage === "source"
+        ? "SOURCE_PENDING"
+        : stage === "message"
+          ? "MESSAGE_PENDING"
+          : "DESTINATION_PENDING";
+    return this.transition(id, { status, error: undefined });
+  }
+
+  requestRefund(id: string, reason: string) {
+    return this.transition(id, { status: "REFUND_PENDING", error: reason });
+  }
+
+  completeRefund(id: string) {
+    return this.transition(id, { status: "REFUNDED" });
+  }
+
+  async markDelayed(id: string) {
+    const current = await prisma.bridgeTransaction.findUnique({
+      where: { id },
+    });
+    if (!current) throw new NotFoundError("Bridge transaction not found");
+
+    return prisma.bridgeTransaction.update({
+      where: { id },
+      data: { delayedSince: new Date() },
+    });
+  }
+
+  async reconcile(
+    id: string,
+    data: {
+      sourceTx?: string;
+      destTx?: string;
+      onChainStatus: string;
+    },
+  ) {
+    return this.transition(id, {
+      status: data.onChainStatus,
+      sourceTx: data.sourceTx,
+      destTx: data.destTx,
+    });
+  }
+
   async transition(id: string, input: BridgeTransitionInput) {
     return prisma.$transaction(async (tx) => {
       const current = await tx.bridgeTransaction.findUnique({ where: { id } });

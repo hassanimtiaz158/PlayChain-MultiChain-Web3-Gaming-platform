@@ -20,6 +20,16 @@ const transitionSchema = z.object({
   destTx: z.string().optional(),
   error: z.string().optional(),
 });
+const failSchema = z.object({ error: z.string().min(1) });
+const retrySchema = z.object({
+  stage: z.enum(["source", "message", "destination"]),
+});
+const refundSchema = z.object({ reason: z.string().min(1) });
+const reconcileSchema = z.object({
+  sourceTx: z.string().optional(),
+  destTx: z.string().optional(),
+  onChainStatus: z.string().min(1),
+});
 
 export const bridgeTransactionsModule: FastifyPluginAsync = async (app) => {
   app.get("/routes", async () => service.routes());
@@ -33,6 +43,40 @@ export const bridgeTransactionsModule: FastifyPluginAsync = async (app) => {
   app.post("/", async (request) => {
     const body = createSchema.parse(request.body);
     return service.create(body);
+  });
+
+  app.post("/:id/fail", async (request) => {
+    const { id } = request.params as { id: string };
+    const body = failSchema.parse(request.body);
+    return service.fail(id, body.error);
+  });
+
+  app.post("/:id/retry", async (request) => {
+    const { id } = request.params as { id: string };
+    const body = retrySchema.parse(request.body);
+    return service.retry(id, body.stage);
+  });
+
+  app.post("/:id/refund", async (request) => {
+    const { id } = request.params as { id: string };
+    const body = refundSchema.parse(request.body);
+    return service.requestRefund(id, body.reason);
+  });
+
+  app.post("/:id/refund/complete", async (request) => {
+    const { id } = request.params as { id: string };
+    return service.completeRefund(id);
+  });
+
+  app.post("/:id/delay", async (request) => {
+    const { id } = request.params as { id: string };
+    return service.markDelayed(id);
+  });
+
+  app.post("/:id/reconcile", async (request) => {
+    const { id } = request.params as { id: string };
+    const body = reconcileSchema.parse(request.body);
+    return service.reconcile(id, body);
   });
 
   app.patch("/:id/status", async (request) => {

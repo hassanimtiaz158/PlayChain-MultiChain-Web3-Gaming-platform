@@ -33,6 +33,7 @@ Migrations:
 - `20261214030000_bridge_relations` — bridge source/destination chain links
 - `20261214040000_network_data` — chain IDs on game events and indexes
 - `20261218000000_bridge_state` — bridge status timestamps and retry metadata
+- `20261218010000_bridge_failure` — delayed transfer tracking field
 
 Relationship reference: `RELATIONSHIPS.md`
 
