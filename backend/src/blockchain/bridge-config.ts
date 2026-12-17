@@ -51,6 +51,15 @@ export const BRIDGE_SECURITY = {
   rateLimitsEnabled: true,
 };
 
+export const BRIDGE_EVENTS = {
+  depositLocked: "DepositLocked(address,uint256,uint32,uint256,bytes32)",
+  releaseCompleted: "ReleaseCompleted(address,uint256,uint256,bytes32)",
+  tokenMinted: "TokenMinted(address,uint32,uint256,bytes32)",
+  returnBurned: "ReturnBurned(address,uint32,uint256,uint256,bytes32)",
+  bridgeMint: "BridgeMint(address,uint256)",
+  bridgeBurn: "BridgeBurn(address,uint256)",
+} as const;
+
 export const BRIDGE_ADAPTER_ADDRESSES: Record<BridgeChainKey, string> = {
   gatelayer: env.GATELAYER_ADAPTER_ADDRESS,
   ethereum: env.ETHEREUM_ADAPTER_ADDRESS,

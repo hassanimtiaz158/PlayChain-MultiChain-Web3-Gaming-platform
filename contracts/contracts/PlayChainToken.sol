@@ -23,6 +23,7 @@ contract PlayChainToken is ERC20, AccessControl, Pausable {
     }
 
     function burnFrom(address account, uint256 amount) external onlyRole(BRIDGE_ROLE) whenNotPaused {
+        _spendAllowance(account, _msgSender(), amount);
         _burn(account, amount);
         emit BridgeBurn(account, amount);
     }

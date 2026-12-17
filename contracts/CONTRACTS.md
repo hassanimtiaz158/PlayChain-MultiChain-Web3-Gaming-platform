@@ -4,6 +4,8 @@
 
 - `PlayChainToken.sol` — ERC-20 WHITE representation with `BRIDGE_ROLE` mint/burn, pausing, and admin role.
 - `GameEconomy.sol` — token payments, rewards, upgrades and boosts with `GAME_ROLE`, pausing and reentrancy protection.
+- `GateLayerTokenAdapter.sol` — locks the original GateLayer token, emits bridge messages and controls release. See `GATELAYER_ADAPTER.md`.
+- `DestinationTokenAdapter.sol` — receives verified messages, mints/burns destination WHITE on Ethereum/BSC. See `ETHEREUM_INTEGRATION.md`.
 
 OpenZeppelin Contracts 5.6.1 provides ERC-20, AccessControl, Pausable, SafeERC20 and ReentrancyGuard.
 

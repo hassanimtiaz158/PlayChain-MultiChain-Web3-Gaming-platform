@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   BRIDGE_ADAPTER_ADDRESSES,
+  BRIDGE_EVENTS,
   BRIDGE_ROUTES,
   BRIDGE_SECURITY,
   BRIDGE_STATUSES,
@@ -53,5 +54,8 @@ describe("Bridge configuration", () => {
       "ethereum",
       "bsc",
     ]);
+    expect(BRIDGE_EVENTS.depositLocked).toContain("DepositLocked");
+    expect(BRIDGE_EVENTS.tokenMinted).toContain("TokenMinted");
+    expect(BRIDGE_EVENTS.returnBurned).toContain("ReturnBurned");
   });
 });

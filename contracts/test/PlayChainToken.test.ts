@@ -31,6 +31,9 @@ describe("PlayChainToken", () => {
     await assert.rejects(token.write.mint([player.account.address, 1n]));
     await token.write.unpause();
 
+    await token.write.approve([admin.account.address, 400n], {
+      account: player.account,
+    });
     await token.write.burnFrom([player.account.address, 400n]);
     assert.equal(await token.read.balanceOf([player.account.address]), 600n);
     assert.equal(await token.read.totalSupply(), 600n);
