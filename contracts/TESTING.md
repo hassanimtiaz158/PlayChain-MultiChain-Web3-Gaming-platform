@@ -15,6 +15,7 @@ npm test
 | Approvals            | ERC-20 `approve` and `transferFrom` with spender                                                                 |
 | Locking              | `MockBridgeLockbox.lock` and `GateLayerTokenAdapter.depositAndLock` after approval                               |
 | Cross-chain tracking | `outgoing[nonce]` status and deterministic `messageId`                                                           |
+| Cross-chain routes   | All six routes with a mock relayer: GateLayer↔Ethereum, GateLayer↔BSC, Ethereum↔BSC; replay rejected             |
 | Minting              | Bridge-role mint on destination token; non-role mint rejected                                                    |
 | Burning              | Bridge-role `burnFrom`; supply decreases                                                                         |
 | Releasing            | Role-controlled lockbox and `GateLayerTokenAdapter.release`; non-role and replay rejected                        |
