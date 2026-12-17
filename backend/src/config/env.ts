@@ -33,6 +33,12 @@ const envSchema = z.object({
   GATELAYER_ORIGINAL_TOKEN_ADDRESS: z.string().default(""),
   GAME_PAYMENT_ETHEREUM_ADDRESS: z.string().default(""),
   GAME_PAYMENT_BSC_ADDRESS: z.string().default(""),
+
+  GATELAYER_ADAPTER_ADDRESS: z.string().default(""),
+  ETHEREUM_ADAPTER_ADDRESS: z.string().default(""),
+  BSC_ADAPTER_ADDRESS: z.string().default(""),
+  BRIDGE_REQUIRED_DVNS: z.coerce.number().int().positive().default(2),
+  BRIDGE_CONFIRMATIONS: z.coerce.number().int().positive().default(15),
 });
 
 export const env = envSchema.parse(process.env);
