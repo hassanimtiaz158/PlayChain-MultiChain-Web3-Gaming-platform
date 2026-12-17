@@ -5,14 +5,15 @@ import { useMutation } from "@tanstack/react-query";
 import { useAccount, useChainId } from "wagmi";
 import { apiPost } from "@/lib/api/client";
 import TransactionStatus from "@/app/_components/TransactionStatus";
+import BridgeStatus from "@/app/_components/BridgeStatus";
 
 const ROUTES = [
-  { id: "gl-to-eth", label: "GateLayer → Ethereum" },
-  { id: "gl-to-bsc", label: "GateLayer → BSC" },
-  { id: "eth-to-gl", label: "Ethereum → GateLayer" },
-  { id: "bsc-to-gl", label: "BSC → GateLayer" },
-  { id: "eth-to-bsc", label: "Ethereum → BSC (if supported)" },
-  { id: "bsc-to-eth", label: "BSC → Ethereum (if supported)" },
+  { id: "gatelayer-to-ethereum", label: "GateLayer → Ethereum" },
+  { id: "gatelayer-to-bsc", label: "GateLayer → BSC" },
+  { id: "ethereum-to-gatelayer", label: "Ethereum → GateLayer" },
+  { id: "bsc-to-gatelayer", label: "BSC → GateLayer" },
+  { id: "ethereum-to-bsc", label: "Ethereum → BSC (if supported)" },
+  { id: "bsc-to-ethereum", label: "BSC → Ethereum (if supported)" },
 ];
 
 export default function BridgeInterface() {
@@ -21,11 +22,15 @@ export default function BridgeInterface() {
   const [routeId, setRouteId] = useState(ROUTES[0].id);
   const [amount, setAmount] = useState("");
   const [txHash, setTxHash] = useState(null);
+  const [bridgeId, setBridgeId] = useState(null);
 
   const bridge = useMutation({
     mutationFn: () =>
       apiPost("/bridge", { wallet: address, chainId, route: routeId, amount }),
-    onSuccess: (data) => setTxHash(data.txHash ?? null),
+    onSuccess: (data) => {
+      setTxHash(data.txHash ?? null);
+      setBridgeId(data.id ?? null);
+    },
   });
 
   return (
@@ -57,6 +62,7 @@ export default function BridgeInterface() {
         Bridge
       </button>
       {bridge.error && <p>{bridge.error.message}</p>}
+      <BridgeStatus id={bridgeId} />
       <TransactionStatus hash={txHash} chainId={chainId} />
     </section>
   );

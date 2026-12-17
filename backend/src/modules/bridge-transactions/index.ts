@@ -14,6 +14,12 @@ const querySchema = z.object({
   route: z.string().min(1),
   amount: z.string().min(1),
 });
+const transitionSchema = z.object({
+  status: z.string().min(1),
+  sourceTx: z.string().optional(),
+  destTx: z.string().optional(),
+  error: z.string().optional(),
+});
 
 export const bridgeTransactionsModule: FastifyPluginAsync = async (app) => {
   app.get("/routes", async () => service.routes());
@@ -27,6 +33,12 @@ export const bridgeTransactionsModule: FastifyPluginAsync = async (app) => {
   app.post("/", async (request) => {
     const body = createSchema.parse(request.body);
     return service.create(body);
+  });
+
+  app.patch("/:id/status", async (request) => {
+    const { id } = request.params as { id: string };
+    const body = transitionSchema.parse(request.body);
+    return service.transition(id, body);
   });
 
   app.get("/:id", async (request) => {

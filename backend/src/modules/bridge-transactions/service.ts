@@ -1,4 +1,10 @@
 import { prisma } from "../../lib/prisma.js";
+import { NotFoundError } from "../../lib/errors.js";
+import {
+  assertBridgeStatus,
+  assertTransition,
+  type BridgeStatus,
+} from "./state.js";
 
 const ROUTES = [
   {
@@ -45,6 +51,13 @@ const ROUTES = [
   },
 ] as const;
 
+export type BridgeTransitionInput = {
+  status: string;
+  sourceTx?: string;
+  destTx?: string;
+  error?: string;
+};
+
 export class BridgeTransactionService {
   list(userId?: string) {
     return prisma.bridgeTransaction.findMany({
@@ -84,11 +97,39 @@ export class BridgeTransactionService {
         chainId: data.chainId ?? selected?.sourceChainId,
         sourceChainId: selected?.sourceChainId,
         destinationChainId: selected?.destinationChainId,
+        status: "CREATED",
+        attempts: 1,
       },
     });
   }
 
   findById(id: string) {
     return prisma.bridgeTransaction.findUnique({ where: { id } });
+  }
+
+  async transition(id: string, input: BridgeTransitionInput) {
+    return prisma.$transaction(async (tx) => {
+      const current = await tx.bridgeTransaction.findUnique({ where: { id } });
+      if (!current) throw new NotFoundError("Bridge transaction not found");
+
+      const from = assertBridgeStatus(current.status);
+      const to = assertBridgeStatus(input.status) as BridgeStatus;
+      assertTransition(from, to);
+
+      const incrementAttempt =
+        to === "RETRY_REQUIRED" || from === "RETRY_REQUIRED";
+
+      return tx.bridgeTransaction.update({
+        where: { id },
+        data: {
+          status: to,
+          statusUpdatedAt: new Date(),
+          sourceTx: input.sourceTx ?? current.sourceTx,
+          destTx: input.destTx ?? current.destTx,
+          lastError: input.error ?? null,
+          ...(incrementAttempt ? { attempts: { increment: 1 } } : {}),
+        },
+      });
+    });
   }
 }

@@ -32,6 +32,7 @@ Migrations:
 - `20261214020000_relations` — foreign keys, indexes and unique constraints
 - `20261214030000_bridge_relations` — bridge source/destination chain links
 - `20261214040000_network_data` — chain IDs on game events and indexes
+- `20261218000000_bridge_state` — bridge status timestamps and retry metadata
 
 Relationship reference: `RELATIONSHIPS.md`
 

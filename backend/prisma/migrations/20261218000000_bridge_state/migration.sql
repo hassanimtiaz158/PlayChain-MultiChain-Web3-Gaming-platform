@@ -1,0 +1,5 @@
+-- AlterTable
+ALTER TABLE "BridgeTransaction"
+  ADD COLUMN "statusUpdatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  ADD COLUMN "attempts" INTEGER NOT NULL DEFAULT 1,
+  ADD COLUMN "lastError" TEXT;

@@ -259,6 +259,9 @@ model BridgeTransaction {
   route             String
   amount            String
   status            String   @default("CREATED")
+  statusUpdatedAt   DateTime @default(now())
+  attempts          Int      @default(1)
+  lastError         String?
   sourceTx          String?
   destTx            String?
   createdAt         DateTime @default(now())
