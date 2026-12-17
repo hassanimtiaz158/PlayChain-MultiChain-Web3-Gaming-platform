@@ -61,6 +61,8 @@ describe("DestinationTokenAdapter", () => {
       30102,
       admin.account.address,
     ]);
+    assert.equal(await adapter.read.localEid(), 30102);
+
     const bridgeRole = await token.read.BRIDGE_ROLE();
     await token.write.grantRole([bridgeRole, adapter.address]);
 

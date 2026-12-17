@@ -42,6 +42,26 @@ export default defineConfig({
     },
   },
   chainDescriptors: {
+    1: {
+      name: "Ethereum Mainnet",
+      blockExplorers: {
+        etherscan: {
+          name: "Etherscan",
+          url: "https://etherscan.io",
+          apiUrl: "https://api.etherscan.io/v2/api",
+        },
+      },
+    },
+    56: {
+      name: "BNB Smart Chain Mainnet",
+      blockExplorers: {
+        etherscan: {
+          name: "BscScan",
+          url: "https://bscscan.com",
+          apiUrl: "https://api.etherscan.io/v2/api",
+        },
+      },
+    },
     10088: {
       name: "GateLayer Mainnet",
       blockExplorers: {
