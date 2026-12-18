@@ -20,6 +20,7 @@ const spies = vi.hoisted(() => ({
       Promise.resolve({ id: "event-1", ...data }),
     ),
   gameEventFindMany: vi.fn().mockResolvedValue([]),
+  gameEventFindUnique: vi.fn().mockResolvedValue(null),
   walletCreate: vi
     .fn()
     .mockImplementation(({ data }) =>
@@ -43,6 +44,7 @@ vi.mock("../lib/prisma.js", () => ({
     gameEvent: {
       create: spies.gameEventCreate,
       findMany: spies.gameEventFindMany,
+      findUnique: spies.gameEventFindUnique,
     },
     wallet: { create: spies.walletCreate },
     tokenTransaction: { findMany: spies.tokenTransactionFindMany },
@@ -58,7 +60,9 @@ beforeEach(() => {
   spies.gameSessionFindUnique.mockResolvedValue({
     id: "session-1",
     chainId: 1,
+    status: "active",
   });
+  spies.gameEventFindUnique.mockResolvedValue(null);
 });
 
 describe("Network-specific data isolation", () => {

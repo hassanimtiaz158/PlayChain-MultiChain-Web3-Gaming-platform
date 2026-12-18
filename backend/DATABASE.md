@@ -35,6 +35,7 @@ Migrations:
 - `20261218000000_bridge_state` — bridge status timestamps and retry metadata
 - `20261218010000_bridge_failure` — delayed transfer tracking field
 - `20261218020000_session_wallet` — wallet association on game sessions
+- `20261218030000_game_events` — dedupe keys, validation and suspicious flags
 
 Relationship reference: `RELATIONSHIPS.md`
 

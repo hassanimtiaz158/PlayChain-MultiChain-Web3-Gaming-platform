@@ -94,9 +94,10 @@ export default function GamePage() {
       if (!isGameActive || !gameSessionId) return;
       try {
         await apiPost("/scores", {
-          wallet: address,
+          walletAddress: address,
           chainId,
           sessionId: gameSessionId,
+          score: gameOverData?.score ?? gameOverData?.data?.score ?? 0,
           gameOverData,
         });
         setIsGameActive(false);

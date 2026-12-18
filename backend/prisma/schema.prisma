@@ -108,7 +108,10 @@ model GameEvent {
   gameSessionId String
   chainId       Int
   eventType     String
+  eventKey      String?  @unique
   payload       String
+  validated     Boolean  @default(false)
+  suspicious    Boolean  @default(false)
   createdAt     DateTime @default(now())
 
   gameSession   GameSession @relation(fields: [gameSessionId], references: [id], onDelete: Cascade)
@@ -130,6 +133,7 @@ model PlayerScore {
   user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
   network       Network     @relation(fields: [chainId], references: [chainId])
 
+  @@unique([gameSessionId])
   @@index([chainId, score])
   @@index([userId, chainId])
 }

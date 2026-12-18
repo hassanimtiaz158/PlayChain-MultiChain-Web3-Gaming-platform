@@ -4,19 +4,25 @@ import { requireFound } from "../helpers.js";
 import { ScoreService } from "./service.js";
 
 const service = new ScoreService();
-const createSchema = z.object({
-  gameSessionId: z.string().min(1),
-  userId: z.string().min(1),
+const submitSchema = z.object({
+  sessionId: z.string().min(1).optional(),
+  gameSessionId: z.string().min(1).optional(),
   chainId: z.number().int(),
-  score: z.number().int().nonnegative(),
+  score: z.union([z.number(), z.string()]).optional(),
+  gameOverData: z.unknown().optional(),
 });
 
 export const scoresModule: FastifyPluginAsync = async (app) => {
-  app.get("/", async () => service.list());
+  app.get("/", async (request) => {
+    const query = z
+      .object({ chainId: z.coerce.number().int().optional() })
+      .parse(request.query);
+    return service.list(query.chainId);
+  });
 
   app.post("/", async (request) => {
-    const body = createSchema.parse(request.body);
-    return service.create(body);
+    const body = submitSchema.parse(request.body);
+    return service.submitScore(body);
   });
 
   app.get("/:id", async (request) => {
