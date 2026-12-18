@@ -36,6 +36,7 @@ model Wallet {
 
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   network   Network  @relation(fields: [chainId], references: [chainId])
+  sessionWallets GameSession[] @relation("SessionWallet")
 
   @@unique([address, chainId])
   @@index([userId])
@@ -87,12 +88,14 @@ model Network {
 model GameSession {
   id        String   @id @default(uuid())
   userId    String
+  walletId  String?
   chainId   Int
   status    String   @default("created")
   createdAt DateTime @default(now())
   endedAt   DateTime?
 
   user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  wallet    Wallet?    @relation("SessionWallet", fields: [walletId], references: [id])
   network   Network    @relation(fields: [chainId], references: [chainId])
   events    GameEvent[]
   scores    PlayerScore[]

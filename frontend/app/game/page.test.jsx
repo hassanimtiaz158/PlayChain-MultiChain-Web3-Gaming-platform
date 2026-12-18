@@ -134,7 +134,7 @@ describe("Unity WebGL game page (end-to-end integration)", () => {
 
     expect(state.apiPost).toHaveBeenCalledWith(
       "/game/sessions",
-      expect.objectContaining({ wallet: ACCOUNT, chainId: 1 }),
+      expect.objectContaining({ walletAddress: ACCOUNT, chainId: 1 }),
     );
   });
 

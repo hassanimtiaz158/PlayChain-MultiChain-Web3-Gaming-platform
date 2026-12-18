@@ -74,10 +74,11 @@ export default function GamePage() {
       }
       try {
         const session = await apiPost("/game/sessions", {
-          wallet: address,
+          walletAddress: address,
           chainId,
           playGameData,
         });
+        await apiPost(`/game/sessions/${session.id}/start`, {});
         setGameSessionId(session.id);
         setTxHash(session.txHash ?? null);
         setIsGameActive(true);

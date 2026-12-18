@@ -34,6 +34,7 @@ Migrations:
 - `20261214040000_network_data` — chain IDs on game events and indexes
 - `20261218000000_bridge_state` — bridge status timestamps and retry metadata
 - `20261218010000_bridge_failure` — delayed transfer tracking field
+- `20261218020000_session_wallet` — wallet association on game sessions
 
 Relationship reference: `RELATIONSHIPS.md`
 
