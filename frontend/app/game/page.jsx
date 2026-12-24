@@ -109,14 +109,49 @@ export default function GamePage() {
     [address, chainId, gameSessionId, isGameActive, messageApi],
   );
 
+  const handlePayment = useCallback(
+    async (paymentData) => {
+      if (!address) return;
+      if (chainId !== 1 && chainId !== 56) {
+        messageApi.error("Unsupported network. Switch to Ethereum or BSC.");
+        return;
+      }
+      try {
+        const result = await apiPost("/payments/submit", {
+          walletAddress: address,
+          chainId,
+          kind: paymentData?.kind ?? "energy",
+          itemId: String(paymentData?.itemId ?? "basic"),
+          amount: paymentData?.amount,
+          txHash: paymentData?.txHash,
+          nonce: Number(paymentData?.nonce),
+        });
+        setTxHash(result?.transactionHash ?? result?.payment?.txHash ?? null);
+        sendMessage("MainMenu", "PaymentVerified", result?.effect ?? {});
+        messageApi.success("Payment verified");
+      } catch (error) {
+        messageApi.error(error.message);
+      }
+    },
+    [address, chainId, messageApi, sendMessage],
+  );
+
   useEffect(() => {
     addEventListener("ReactPlayGame", handlePlayGame);
     addEventListener("ReactGameOver", handleGameOver);
+    addEventListener("ReactPayment", handlePayment);
     return () => {
       removeEventListener("ReactPlayGame", handlePlayGame);
       removeEventListener("ReactGameOver", handleGameOver);
+      removeEventListener("ReactPayment", handlePayment);
     };
-  }, [addEventListener, removeEventListener, handlePlayGame, handleGameOver]);
+  }, [
+    addEventListener,
+    removeEventListener,
+    handlePlayGame,
+    handleGameOver,
+    handlePayment,
+  ]);
 
   if (!isConnected || isFetching) {
     return (

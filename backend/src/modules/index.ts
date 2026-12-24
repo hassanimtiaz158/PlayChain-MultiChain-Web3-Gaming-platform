@@ -11,5 +11,6 @@ export { rewardsModule } from "./rewards/index.js";
 export { purchasesModule } from "./purchases/index.js";
 export { upgradesModule } from "./upgrades/index.js";
 export { boostsModule } from "./boosts/index.js";
+export { paymentsModule } from "./payments/index.js";
 export { bridgeTransactionsModule } from "./bridge-transactions/index.js";
 export { administrationModule } from "./administration/index.js";

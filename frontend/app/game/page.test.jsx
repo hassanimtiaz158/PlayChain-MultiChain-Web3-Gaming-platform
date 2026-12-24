@@ -155,4 +155,38 @@ describe("Unity WebGL game page (end-to-end integration)", () => {
       expect.objectContaining({ sessionId: "session-1", chainId: 1 }),
     );
   });
+
+  it("submits verified token payments from ReactPayment events", async () => {
+    renderGame();
+    fireEvent.click(screen.getByRole("button", { name: "Connect wallet" }));
+
+    await waitFor(() => expect(state.listeners.ReactPayment).toBeDefined());
+    await act(async () => {
+      await state.listeners.ReactPayment({
+        kind: "energy",
+        itemId: "basic",
+        amount: "0.03",
+        txHash: "0xabc123",
+        nonce: 1,
+      });
+    });
+
+    expect(state.apiPost).toHaveBeenCalledWith(
+      "/payments/submit",
+      expect.objectContaining({
+        walletAddress: ACCOUNT,
+        chainId: 1,
+        kind: "energy",
+        itemId: "basic",
+        amount: "0.03",
+        txHash: "0xabc123",
+        nonce: 1,
+      }),
+    );
+    expect(state.sendMessage).toHaveBeenCalledWith(
+      "MainMenu",
+      "PaymentVerified",
+      {},
+    );
+  });
 });

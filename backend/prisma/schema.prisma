@@ -24,6 +24,7 @@ model User {
   purchases        Purchase[]
   upgrades         Upgrade[]
   boosts           PlayerBoost[]
+  payments         GamePayment[]
   bridgeTransactions BridgeTransaction[]
 }
 
@@ -79,6 +80,8 @@ model Network {
   purchases        Purchase[]
   upgrades         Upgrade[]
   boosts           PlayerBoost[]
+  payments         GamePayment[]
+  economyPrices    EconomyPrice[]
   bridgeGeneral    BridgeTransaction[] @relation("BridgeGeneralChain")
   bridgeSources    BridgeTransaction[] @relation("BridgeSourceChain")
   bridgeDestinations BridgeTransaction[] @relation("BridgeDestinationChain")
@@ -255,6 +258,45 @@ model PlayerBoost {
   network   Network @relation(fields: [chainId], references: [chainId])
 
   @@index([userId, chainId])
+}
+
+model EconomyPrice {
+  id        String   @id @default(uuid())
+  chainId   Int
+  kind      String
+  itemId    String
+  price     String
+  bonus     Int?
+  enabled   Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  network   Network  @relation(fields: [chainId], references: [chainId])
+
+  @@unique([chainId, kind, itemId])
+  @@index([chainId, kind])
+}
+
+model GamePayment {
+  id            String   @id @default(uuid())
+  userId        String
+  walletAddress String
+  chainId       Int
+  kind          String
+  itemId        String
+  amount        String
+  txHash        String
+  nonce         Int
+  status        String   @default("verified")
+  createdAt     DateTime @default(now())
+
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  network       Network  @relation(fields: [chainId], references: [chainId])
+
+  @@unique([chainId, txHash])
+  @@unique([userId, chainId, nonce])
+  @@index([userId, chainId])
+  @@index([chainId, kind])
 }
 
 model BridgeTransaction {

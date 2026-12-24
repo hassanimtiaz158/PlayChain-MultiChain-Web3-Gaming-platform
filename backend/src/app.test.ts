@@ -311,6 +311,8 @@ describe("Versioned REST API coverage", () => {
       "/api/v1/purchases/",
       "/api/v1/upgrades/",
       "/api/v1/boosts/",
+      "/api/v1/payments/",
+      "/api/v1/payments/catalog",
       "/api/v1/bridge/routes",
       "/api/v1/admin/users",
     ];
@@ -333,6 +335,44 @@ describe("Versioned REST API coverage", () => {
 
     expect([404, 200]).toContain(response.statusCode);
     expect(response.json()).toMatchObject({ error: "NOT_FOUND" });
+  });
+
+  it("exposes a chain-specific payment catalog and validates submissions", async () => {
+    app = await buildApp();
+    const catalog = await app.inject({
+      method: "GET",
+      url: "/api/v1/payments/catalog?chainId=1",
+    });
+    expect(catalog.statusCode).toBe(200);
+    expect(catalog.json()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          chainId: 1,
+          kind: "energy",
+          itemId: "basic",
+        }),
+      ]),
+    );
+    expect(
+      (catalog.json() as unknown[]).every(
+        (item) => (item as { chainId: number }).chainId === 1,
+      ),
+    ).toBe(true);
+
+    const submit = await app.inject({
+      method: "POST",
+      url: "/api/v1/payments/submit",
+      payload: {
+        walletAddress: WALLET,
+        chainId: 1,
+        kind: "energy",
+        itemId: "basic",
+        txHash: "0xabc123",
+        nonce: 1,
+      },
+    });
+    expect(submit.statusCode).toBe(404);
+    expect(submit.json()).toMatchObject({ error: "NOT_FOUND" });
   });
 
   it("verifies a transaction through the token API", async () => {
