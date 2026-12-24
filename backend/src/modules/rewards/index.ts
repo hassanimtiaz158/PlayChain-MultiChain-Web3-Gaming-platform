@@ -4,8 +4,28 @@ import { requireFound } from "../helpers.js";
 import { RewardService } from "./service.js";
 
 const service = new RewardService();
-const querySchema = z.object({ userId: z.string().optional() });
-const claimSchema = z.object({ txHash: z.string().optional() });
+const listSchema = z.object({
+  userId: z.string().optional(),
+  chainId: z.coerce.number().int().optional(),
+});
+const ruleQuerySchema = z.object({
+  chainId: z.coerce.number().int().optional(),
+});
+const ruleSchema = z.object({
+  chainId: z.number().int(),
+  rewardId: z.string().min(1),
+  name: z.string().min(1),
+  minScore: z.number().int().nonnegative(),
+  amount: z.string().min(1),
+  enabled: z.boolean().optional(),
+});
+const processSchema = z.object({
+  sessionId: z.string().min(1),
+  chainId: z.number().int(),
+});
+const claimSchema = z.object({
+  txHash: z.string().optional(),
+});
 const walletClaimSchema = z.object({
   wallet: z.string().min(1),
   chainId: z.number().int(),
@@ -14,8 +34,23 @@ const walletClaimSchema = z.object({
 
 export const rewardsModule: FastifyPluginAsync = async (app) => {
   app.get("/", async (request) => {
-    const query = querySchema.parse(request.query);
-    return service.list(query.userId);
+    const query = listSchema.parse(request.query);
+    return service.list(query.userId, query.chainId);
+  });
+
+  app.get("/rules", async (request) => {
+    const query = ruleQuerySchema.parse(request.query);
+    return service.listRules(query.chainId);
+  });
+
+  app.put("/rules", async (request) => {
+    const body = ruleSchema.parse(request.body);
+    return service.upsertRule({ ...body, enabled: body.enabled ?? true });
+  });
+
+  app.post("/process", async (request) => {
+    const body = processSchema.parse(request.body);
+    return service.process(body);
   });
 
   app.post("/claim", async (request) => {
@@ -28,9 +63,19 @@ export const rewardsModule: FastifyPluginAsync = async (app) => {
     return requireFound(await service.findById(id), "Reward not found");
   });
 
+  app.get("/:id/claim-payload", async (request) => {
+    const { id } = request.params as { id: string };
+    return service.claimPayload(id);
+  });
+
+  app.post("/:id/approve", async (request) => {
+    const { id } = request.params as { id: string };
+    return service.approve(id);
+  });
+
   app.post("/:id/claim", async (request) => {
     const { id } = request.params as { id: string };
     const body = claimSchema.parse(request.body);
-    return service.claim(id, body.txHash ?? "pending");
+    return service.claim(id, body.txHash);
   });
 };

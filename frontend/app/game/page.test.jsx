@@ -154,6 +154,10 @@ describe("Unity WebGL game page (end-to-end integration)", () => {
       "/scores",
       expect.objectContaining({ sessionId: "session-1", chainId: 1 }),
     );
+    expect(state.apiPost).toHaveBeenCalledWith(
+      "/rewards/process",
+      expect.objectContaining({ sessionId: "session-1", chainId: 1 }),
+    );
   });
 
   it("submits verified token payments from ReactPayment events", async () => {

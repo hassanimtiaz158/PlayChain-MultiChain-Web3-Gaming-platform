@@ -100,6 +100,14 @@ export default function GamePage() {
           score: gameOverData?.score ?? gameOverData?.data?.score ?? 0,
           gameOverData,
         });
+        try {
+          await apiPost("/rewards/process", {
+            sessionId: gameSessionId,
+            chainId,
+          });
+        } catch {
+          // Reward eligibility is non-blocking for finishing the game.
+        }
         setIsGameActive(false);
         setGameSessionId(null);
       } catch (error) {

@@ -37,6 +37,7 @@ Migrations:
 - `20261218020000_session_wallet` — wallet association on game sessions
 - `20261218030000_game_events` — dedupe keys, validation and suspicious flags
 - `20261219000000_token_payments` — configurable prices and deduped payment records
+- `20261225000000_reward_processing` — reward rules and session-linked reward status
 
 Relationship reference: `RELATIONSHIPS.md`
 

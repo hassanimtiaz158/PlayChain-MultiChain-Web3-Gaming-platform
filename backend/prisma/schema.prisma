@@ -82,6 +82,7 @@ model Network {
   boosts           PlayerBoost[]
   payments         GamePayment[]
   economyPrices    EconomyPrice[]
+  rewardRules      RewardRule[]
   bridgeGeneral    BridgeTransaction[] @relation("BridgeGeneralChain")
   bridgeSources    BridgeTransaction[] @relation("BridgeSourceChain")
   bridgeDestinations BridgeTransaction[] @relation("BridgeDestinationChain")
@@ -102,6 +103,7 @@ model GameSession {
   network   Network    @relation(fields: [chainId], references: [chainId])
   events    GameEvent[]
   scores    PlayerScore[]
+  rewards   RewardRecord[]
 
   @@index([userId, chainId])
 }
@@ -202,18 +204,44 @@ model TokenBalance {
 }
 
 model RewardRecord {
-  id        String   @id @default(uuid())
-  userId    String
-  chainId   Int
-  amount    String
-  status    String   @default("eligible")
-  txHash    String?
-  createdAt DateTime @default(now())
+  id            String    @id @default(uuid())
+  userId        String
+  chainId       Int
+  gameSessionId String?
+  rewardId      String?
+  amount        String
+  status        String    @default("eligible")
+  txHash        String?
+  nonce         Int?
+  approvedAt    DateTime?
+  claimedAt     DateTime?
+  createdAt     DateTime  @default(now())
 
-  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  network   Network @relation(fields: [chainId], references: [chainId])
+  user          User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  network       Network      @relation(fields: [chainId], references: [chainId])
+  gameSession   GameSession? @relation(fields: [gameSessionId], references: [id], onDelete: Cascade)
 
+  @@unique([gameSessionId])
   @@index([userId, chainId])
+  @@index([chainId, status])
+}
+
+model RewardRule {
+  id        String   @id @default(uuid())
+  chainId   Int
+  rewardId  String
+  name      String
+  minScore  Int
+  amount    String
+  enabled   Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  network   Network  @relation(fields: [chainId], references: [chainId])
+
+  @@unique([chainId, rewardId])
+  @@unique([chainId, minScore])
+  @@index([chainId, enabled])
 }
 
 model Purchase {
