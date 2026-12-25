@@ -1,13 +1,14 @@
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
 import { EconomyConfigService } from "../administration/economy-config.js";
-import { requireFound } from "../helpers.js";
+import { requireFound, resolveWalletUser } from "../helpers.js";
 import { RewardService } from "./service.js";
 
 const service = new RewardService();
 const economy = new EconomyConfigService();
 const listSchema = z.object({
   userId: z.string().optional(),
+  wallet: z.string().optional(),
   chainId: z.coerce.number().int().optional(),
 });
 const ruleQuerySchema = z.object({
@@ -39,7 +40,12 @@ const walletClaimSchema = z.object({
 export const rewardsModule: FastifyPluginAsync = async (app) => {
   app.get("/", async (request) => {
     const query = listSchema.parse(request.query);
-    return service.list(query.userId, query.chainId);
+    const userId =
+      query.userId ??
+      (query.wallet && query.chainId
+        ? (await resolveWalletUser(query.wallet, query.chainId)).userId
+        : undefined);
+    return service.list(userId, query.chainId);
   });
 
   app.get("/rules", async (request) => {

@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useAccount, useChainId } from "wagmi";
-import { apiGet, apiPost } from "@/lib/api/client";
+import { getUpgradeCatalog } from "@/lib/game/api";
+import { createUpgrade } from "@/lib/token/api";
 import TransactionStatus from "@/app/_components/TransactionStatus";
 
 export default function UpgradeInterface() {
@@ -14,12 +15,16 @@ export default function UpgradeInterface() {
   const { data: upgrades = [] } = useQuery({
     queryKey: ["upgrades", chainId],
     retry: 0,
-    queryFn: () => apiGet(`/upgrades/catalog?chainId=${chainId}`),
+    queryFn: () => getUpgradeCatalog(chainId),
   });
 
   const buy = useMutation({
     mutationFn: (upgrade) =>
-      apiPost("/upgrades", { wallet: address, chainId, upgradeId: upgrade.id }),
+      createUpgrade({
+        wallet: address,
+        chainId,
+        upgradeId: upgrade.upgradeId ?? upgrade.id,
+      }),
     onSuccess: (data) => setTxHash(data.txHash ?? null),
   });
 
@@ -31,7 +36,7 @@ export default function UpgradeInterface() {
       ) : (
         upgrades.map((upgrade) => (
           <button
-            key={upgrade.id}
+            key={upgrade.upgradeId ?? upgrade.id}
             className="text-left text-[var(--color-text-brand)]"
             disabled={!address || buy.isPending}
             onClick={() => buy.mutate(upgrade)}

@@ -1,8 +1,10 @@
 "use client";
 
+import { useEffect } from "react";
 import { useAccount, useChainId, useReadContract } from "wagmi";
 import { formatUnits } from "viem";
 import { getTokenAddress } from "@/app/chain/addresses";
+import { getWalletBalance } from "@/lib/token/api";
 
 const erc20Abi = [
   {
@@ -42,6 +44,12 @@ export default function TokenBalance() {
     chainId,
     query: { enabled: Boolean(tokenAddress) },
   });
+
+  useEffect(() => {
+    if (address && tokenAddress) {
+      getWalletBalance(address, chainId).catch(() => {});
+    }
+  }, [address, chainId, tokenAddress]);
 
   if (!tokenAddress) {
     return <span>WHITE token address not configured for this network</span>;

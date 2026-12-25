@@ -1,20 +1,44 @@
 "use client";
 
 import { useState } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useAccount, useChainId } from "wagmi";
-import { apiPost } from "@/lib/api/client";
+import { createPurchase, getPaymentCatalog } from "@/lib/token/api";
 import { ENERGY_PACKAGES, MULTIPLY_PACKAGES } from "@/app/game/constants";
 import TransactionStatus from "@/app/_components/TransactionStatus";
+
+const TIERS = ["basic", "popular", "premium"];
 
 export default function PurchaseInterface() {
   const { address } = useAccount();
   const chainId = useChainId();
   const [txHash, setTxHash] = useState(null);
 
+  const { data: catalog = [] } = useQuery({
+    queryKey: ["payment-catalog", chainId],
+    retry: 0,
+    queryFn: () => getPaymentCatalog(chainId),
+  });
+
   const purchase = useMutation({
-    mutationFn: (pkg) =>
-      apiPost("/purchases", { wallet: address, chainId, package: pkg }),
+    mutationFn: (pkg) => {
+      const kind = pkg.type === "Energy" ? "energy" : "package";
+      const itemId = TIERS[pkg.tier] ?? "basic";
+      const configured = Array.isArray(catalog)
+        ? catalog.find(
+            (item) =>
+              item.chainId === chainId &&
+              item.kind === kind &&
+              item.itemId === itemId,
+          )
+        : null;
+      return createPurchase({
+        wallet: address,
+        chainId,
+        packageId: configured ? `${kind}:${itemId}` : `${kind}:${pkg.tier}`,
+        amount: String(configured?.price ?? pkg.amount),
+      });
+    },
     onSuccess: (data) => setTxHash(data.txHash ?? null),
   });
 
@@ -30,7 +54,7 @@ export default function PurchaseInterface() {
           disabled={!address || purchase.isPending}
           onClick={() => purchase.mutate(pkg)}
         >
-          {pkg.label} {pkg.type} — {pkg.bonus}
+          {pkg.label} {pkg.type} — {pkg.bonus} ({pkg.amount} WHITE)
         </button>
       ))}
       {purchase.error && <p>{purchase.error.message}</p>}

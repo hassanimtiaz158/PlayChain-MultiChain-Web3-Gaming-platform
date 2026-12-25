@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { useAccount, useChainId } from "wagmi";
-import { apiGet } from "@/lib/api/client";
+import { getBoostRules, getBoostStats } from "@/lib/token/api";
 
 export default function BoostInterface() {
   const { address } = useAccount();
@@ -12,13 +12,20 @@ export default function BoostInterface() {
     queryKey: ["boost", address, chainId],
     enabled: Boolean(address),
     retry: 0,
-    queryFn: () => apiGet(`/game/boost?wallet=${address}&chainId=${chainId}`),
+    queryFn: () => getBoostStats(address, chainId),
+  });
+
+  const { data: rules = [] } = useQuery({
+    queryKey: ["boost-rules", chainId],
+    retry: 0,
+    queryFn: () => getBoostRules(chainId),
   });
 
   if (!address) return null;
   if (isLoading) return <p>Loading boost…</p>;
 
   const stats = boost.boostStats ?? {};
+  const ruleList = Array.isArray(rules) ? rules : [];
 
   return (
     <section className="flex flex-col gap-2">
@@ -31,6 +38,20 @@ export default function BoostInterface() {
             {key}: {value}
           </p>
         ))
+      )}
+      {ruleList.length > 0 && (
+        <ul>
+          {ruleList.map((rule) => (
+            <li key={rule.boostType}>
+              {rule.name ?? rule.boostType} — +{rule.value} for{" "}
+              {rule.durationSeconds}s ({rule.price} WHITE
+              {Number(rule.minTokenBalance) > 0
+                ? `, requires ${rule.minTokenBalance} WHITE`
+                : ""}
+              )
+            </li>
+          ))}
+        </ul>
       )}
     </section>
   );

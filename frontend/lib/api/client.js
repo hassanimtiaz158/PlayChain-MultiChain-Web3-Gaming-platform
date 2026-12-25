@@ -78,3 +78,19 @@ export function apiPost(path, body, options) {
     body: JSON.stringify(body),
   });
 }
+
+export function apiPut(path, body, options) {
+  return request(path, {
+    ...options,
+    method: "PUT",
+    body: JSON.stringify(body),
+  });
+}
+
+export function apiPatch(path, body, options) {
+  return request(path, {
+    ...options,
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
+}

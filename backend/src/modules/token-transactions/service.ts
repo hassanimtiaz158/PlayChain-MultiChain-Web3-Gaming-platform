@@ -8,8 +8,11 @@ import {
 import { prisma } from "../../lib/prisma.js";
 
 export class TokenTransactionService {
-  async list(chainId?: number, pagination?: Pagination) {
-    const where = chainId ? { chainId } : undefined;
+  async list(chainId?: number, pagination?: Pagination, userId?: string) {
+    const where = {
+      ...(chainId ? { chainId } : {}),
+      ...(userId ? { userId } : {}),
+    };
     if (!pagination) return prisma.tokenTransaction.findMany({ where });
 
     const [items, total] = await Promise.all([

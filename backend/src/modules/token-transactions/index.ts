@@ -1,8 +1,10 @@
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
 import { paginationSchema } from "../../lib/pagination.js";
+import { prisma } from "../../lib/prisma.js";
 import { getTokenBalance } from "../../blockchain/contracts.js";
 import { getChainConfig, type ChainKey } from "../../blockchain/config.js";
+import { resolveWalletUser } from "../helpers.js";
 import { TokenTransactionService } from "./service.js";
 import { TokenBalanceService } from "./balance-service.js";
 
@@ -10,6 +12,7 @@ const service = new TokenTransactionService();
 const balanceService = new TokenBalanceService();
 const querySchema = z.object({
   chainId: z.coerce.number().int().optional(),
+  wallet: z.string().optional(),
 });
 const hashSchema = z.object({
   chainId: z.coerce.number().int(),
@@ -38,15 +41,20 @@ export const tokenTransactionsModule: FastifyPluginAsync = async (app) => {
   app.get("/", async (request) => {
     const raw = request.query as {
       chainId?: unknown;
+      wallet?: unknown;
       page?: unknown;
       limit?: unknown;
     };
     const query = querySchema.parse(raw);
+    const userId =
+      query.wallet && query.chainId
+        ? (await resolveWalletUser(query.wallet, query.chainId)).userId
+        : undefined;
     const pagination =
       raw.page !== undefined || raw.limit !== undefined
         ? paginationSchema.parse(raw)
         : undefined;
-    return service.list(query.chainId, pagination);
+    return service.list(query.chainId, pagination, userId);
   });
 
   app.get("/balance", async (request) => {
@@ -84,6 +92,52 @@ export const tokenTransactionsModule: FastifyPluginAsync = async (app) => {
   app.put("/snapshot", async (request) => {
     const body = snapshotSchema.parse(request.body);
     return balanceService.snapshot(body.userId, body.chainId, body.balance);
+  });
+
+  app.get("/wallet-balance", async (request) => {
+    const query = z
+      .object({
+        wallet: z.string().min(1),
+        chainId: z.coerce.number().int(),
+      })
+      .parse(request.query);
+    const chain = getChainConfig(query.chainId);
+    const chainKey =
+      query.chainId === 1 ? "ethereum" : query.chainId === 56 ? "bsc" : null;
+    if (!chain || !chain.tokenAddress || !chainKey) {
+      return { chainId: query.chainId, balance: "0", configured: false };
+    }
+
+    const wallet = await prisma.wallet.findFirst({
+      where: { address: query.wallet, chainId: query.chainId },
+    });
+    try {
+      const balance = await getTokenBalance(
+        chainKey,
+        chain.tokenAddress,
+        query.wallet,
+      );
+      const snapshot = wallet
+        ? await balanceService.snapshot(
+            wallet.userId,
+            query.chainId,
+            balance.toString(),
+          )
+        : null;
+      return {
+        chainId: query.chainId,
+        balance: balance.toString(),
+        configured: true,
+        snapshot,
+      };
+    } catch {
+      return {
+        chainId: query.chainId,
+        balance: "0",
+        configured: true,
+        error: true,
+      };
+    }
   });
 
   app.post("/verify", async (request) => {

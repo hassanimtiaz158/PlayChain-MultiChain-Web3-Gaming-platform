@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { useAccount, useChainId } from "wagmi";
-import { apiGet } from "@/lib/api/client";
+import { getTokenTransactions } from "@/lib/token/api";
 import TransactionStatus from "@/app/_components/TransactionStatus";
 
 export default function TokenTransactions() {
@@ -13,7 +13,7 @@ export default function TokenTransactions() {
     queryKey: ["transactions", address, chainId],
     enabled: Boolean(address),
     retry: 0,
-    queryFn: () => apiGet(`/transactions?wallet=${address}&chainId=${chainId}`),
+    queryFn: () => getTokenTransactions(address, chainId),
   });
 
   if (!address) return null;
@@ -24,10 +24,13 @@ export default function TokenTransactions() {
   return (
     <ul className="flex flex-col gap-2">
       {list.map((transaction) => (
-        <li key={transaction.hash ?? transaction.id}>
-          <span>{transaction.type ?? "transfer"}</span>
+        <li key={transaction.id ?? transaction.txHash}>
+          <span>
+            {transaction.type ?? "transfer"} — {transaction.amount ?? "0"} (
+            {transaction.status ?? "submitted"})
+          </span>
           <TransactionStatus
-            hash={transaction.hash}
+            hash={transaction.txHash}
             chainId={transaction.chainId ?? chainId}
           />
         </li>

@@ -1,7 +1,8 @@
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
+import { AppError } from "../../lib/errors.js";
 import { EconomyConfigService } from "../administration/economy-config.js";
-import { requireFound } from "../helpers.js";
+import { requireFound, resolveWalletUser } from "../helpers.js";
 import { ProgressionService } from "../progression/service.js";
 import { BoostService } from "./service.js";
 
@@ -9,7 +10,8 @@ const service = new BoostService();
 const progression = new ProgressionService();
 const economy = new EconomyConfigService();
 const createSchema = z.object({
-  userId: z.string().min(1),
+  userId: z.string().min(1).optional(),
+  wallet: z.string().min(1).optional(),
   chainId: z.number().int(),
   boostType: z.string().min(1),
   value: z.string().min(1),
@@ -61,7 +63,20 @@ export const boostsModule: FastifyPluginAsync = async (app) => {
 
   app.post("/", async (request) => {
     const body = createSchema.parse(request.body);
-    return service.create(body);
+    const userId =
+      body.userId ??
+      (body.wallet
+        ? (await resolveWalletUser(body.wallet, body.chainId)).userId
+        : undefined);
+    if (!userId) {
+      throw new AppError(400, "USER_REQUIRED", "A user or wallet is required");
+    }
+    return service.create({
+      userId,
+      chainId: body.chainId,
+      boostType: body.boostType,
+      value: body.value,
+    });
   });
 
   app.get("/:id", async (request) => {

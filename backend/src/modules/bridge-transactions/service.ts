@@ -1,5 +1,7 @@
 import { prisma } from "../../lib/prisma.js";
 import { NotFoundError } from "../../lib/errors.js";
+import { getChainConfig } from "../../blockchain/config.js";
+import { BRIDGE_ADAPTER_ADDRESSES } from "../../blockchain/bridge-config.js";
 import {
   assertBridgeStatus,
   assertTransition,
@@ -76,6 +78,12 @@ export class BridgeTransactionService {
       amount,
       sourceChainId: selected?.sourceChainId ?? null,
       destinationChainId: selected?.destinationChainId ?? null,
+      tokenAddress: selected
+        ? (getChainConfig(selected.sourceChainId)?.tokenAddress ?? null)
+        : null,
+      spender: selected
+        ? (BRIDGE_ADAPTER_ADDRESSES[selected.from] ?? null)
+        : null,
       bridgeFee: "0",
       estimatedGas: "0",
       note: "Quote populated after bridge provider configuration",
@@ -87,6 +95,8 @@ export class BridgeTransactionService {
     route: string;
     amount: string;
     chainId?: number;
+    sourceTx?: string;
+    destTx?: string;
   }) {
     const selected = ROUTES.find((item) => item.id === data.route);
     return prisma.bridgeTransaction.create({
@@ -99,6 +109,8 @@ export class BridgeTransactionService {
         destinationChainId: selected?.destinationChainId,
         status: "CREATED",
         attempts: 1,
+        ...(data.sourceTx ? { sourceTx: data.sourceTx } : {}),
+        ...(data.destTx ? { destTx: data.destTx } : {}),
       },
     });
   }

@@ -1,29 +1,96 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { apiGet } from "@/lib/api/client";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  getBridgeTransaction,
+  refundBridgeTransaction,
+  retryBridgeTransaction,
+} from "@/lib/token/api";
+import TransactionStatus from "@/app/_components/TransactionStatus";
+
+const FAILURE_STATUSES = [
+  "FAILED",
+  "RETRY_REQUIRED",
+  "REFUND_PENDING",
+  "REFUNDED",
+];
+const TERMINAL_STATUSES = ["COMPLETED", "REFUNDED"];
 
 export default function BridgeStatus({ id }) {
-  const [status, setStatus] = useState(null);
+  const queryClient = useQueryClient();
+  const { data: transfer, isLoading } = useQuery({
+    queryKey: ["bridge-transfer", id],
+    enabled: Boolean(id),
+    retry: 0,
+    refetchInterval: (query) =>
+      TERMINAL_STATUSES.includes(query.state.data?.status) ? false : 5000,
+    queryFn: () => getBridgeTransaction(id),
+  });
 
-  useEffect(() => {
-    if (!id) return;
-    let active = true;
-
-    apiGet(`/bridge/${id}`)
-      .then((result) => {
-        if (active) setStatus(result.status);
-      })
-      .catch(() => {
-        if (active) setStatus("STATUS_UNAVAILABLE");
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [id]);
+  const invalidate = () =>
+    queryClient.invalidateQueries({ queryKey: ["bridge-transfer", id] });
+  const retry = useMutation({
+    mutationFn: (stage) => retryBridgeTransaction(id, stage),
+    onSuccess: invalidate,
+  });
+  const refund = useMutation({
+    mutationFn: () => refundBridgeTransaction(id, "User requested refund"),
+    onSuccess: invalidate,
+  });
 
   if (!id) return null;
+  if (isLoading) return <p>Bridge status: loading</p>;
+  if (!transfer) return <p>Bridge status: unavailable</p>;
 
-  return <p>Bridge status: {status ?? "loading"}</p>;
+  return (
+    <section className="flex flex-col gap-2">
+      <p>Bridge status: {transfer.status ?? "CREATED"}</p>
+      {transfer.sourceTx && (
+        <div>
+          <span>Source transaction: </span>
+          <TransactionStatus
+            hash={transfer.sourceTx}
+            chainId={transfer.sourceChainId}
+          />
+        </div>
+      )}
+      {transfer.destTx && (
+        <div>
+          <span>Destination transaction: </span>
+          <TransactionStatus
+            hash={transfer.destTx}
+            chainId={transfer.destinationChainId}
+          />
+        </div>
+      )}
+      {transfer.delayedSince && (
+        <p>Bridge delayed since {transfer.delayedSince}</p>
+      )}
+      {FAILURE_STATUSES.includes(transfer.status) && (
+        <div role="alert">
+          <p>Bridge issue: {transfer.lastError ?? transfer.status}</p>
+          {["FAILED", "RETRY_REQUIRED"].includes(transfer.status) && (
+            <div className="flex flex-wrap gap-2">
+              {["source", "message", "destination"].map((stage) => (
+                <button
+                  key={stage}
+                  disabled={retry.isPending}
+                  onClick={() => retry.mutate(stage)}
+                >
+                  Retry {stage}
+                </button>
+              ))}
+            </div>
+          )}
+          {["FAILED", "REFUND_PENDING"].includes(transfer.status) && (
+            <button disabled={refund.isPending} onClick={() => refund.mutate()}>
+              Request refund
+            </button>
+          )}
+        </div>
+      )}
+      {retry.error && <p>{retry.error.message}</p>}
+      {refund.error && <p>{refund.error.message}</p>}
+    </section>
+  );
 }

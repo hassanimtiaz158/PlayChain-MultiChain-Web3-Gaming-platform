@@ -1,8 +1,13 @@
 import { prisma } from "../../lib/prisma.js";
 
 export class PurchaseService {
-  list(userId?: string) {
-    return prisma.purchase.findMany({ where: userId ? { userId } : undefined });
+  list(userId?: string, chainId?: number) {
+    return prisma.purchase.findMany({
+      where: {
+        ...(userId ? { userId } : {}),
+        ...(chainId ? { chainId } : {}),
+      },
+    });
   }
 
   findById(id: string) {

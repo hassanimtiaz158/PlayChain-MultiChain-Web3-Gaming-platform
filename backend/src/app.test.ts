@@ -342,6 +342,8 @@ describe("Versioned REST API coverage", () => {
       "/api/v1/leaderboard/",
       "/api/v1/token/",
       "/api/v1/transactions",
+      "/api/v1/token/wallet-balance?wallet=0x123&chainId=1",
+      "/api/v1/bridge/quote?route=ethereum-to-gatelayer&amount=1",
       "/api/v1/config/upgrades",
       "/api/v1/upgrades/catalog",
       "/api/v1/boosts/rules",
@@ -443,6 +445,49 @@ describe("Versioned REST API coverage", () => {
     });
     expect(submit.statusCode).toBe(404);
     expect(submit.json()).toMatchObject({ error: "NOT_FOUND" });
+  });
+
+  it("resolves wallet-based purchases, rewards and bridge submissions", async () => {
+    app = await buildApp();
+    const quote = await app.inject({
+      method: "GET",
+      url: "/api/v1/bridge/quote?route=ethereum-to-gatelayer&amount=1",
+    });
+    expect(quote.statusCode).toBe(200);
+    expect(quote.json()).toMatchObject({
+      route: "ethereum-to-gatelayer",
+      sourceChainId: 1,
+      destinationChainId: 10088,
+    });
+
+    for (const [path, payload] of [
+      [
+        "/api/v1/purchases/",
+        { wallet: WALLET, chainId: 1, packageId: "basic", amount: "0.03" },
+      ],
+      ["/api/v1/upgrades/", { wallet: WALLET, chainId: 1, upgradeId: "1" }],
+      [
+        "/api/v1/boosts/",
+        { wallet: WALLET, chainId: 1, boostType: "HP", value: "2" },
+      ],
+      [
+        "/api/v1/bridge/",
+        {
+          wallet: WALLET,
+          chainId: 1,
+          route: "ethereum-to-gatelayer",
+          amount: "1",
+        },
+      ],
+    ] as const) {
+      const response = await app.inject({
+        method: "POST",
+        url: path,
+        payload,
+      });
+      expect(response.statusCode, `${path}: ${response.body}`).toBe(404);
+      expect(response.json()).toMatchObject({ error: "NOT_FOUND" });
+    }
   });
 
   it("updates economy configuration through the admin API", async () => {
