@@ -14,7 +14,7 @@ export default function UpgradeInterface() {
   const { data: upgrades = [] } = useQuery({
     queryKey: ["upgrades", chainId],
     retry: 0,
-    queryFn: () => apiGet(`/config/upgrades?chainId=${chainId}`),
+    queryFn: () => apiGet(`/upgrades/catalog?chainId=${chainId}`),
   });
 
   const buy = useMutation({
@@ -36,7 +36,11 @@ export default function UpgradeInterface() {
             disabled={!address || buy.isPending}
             onClick={() => buy.mutate(upgrade)}
           >
-            {upgrade.name ?? upgrade.id} — {upgrade.price ?? "price on request"}
+            {upgrade.name ?? upgrade.upgradeId} —{" "}
+            {upgrade.price ?? "price on request"}
+            {Number(upgrade.minTokenBalance) > 0
+              ? ` (requires ${upgrade.minTokenBalance} WHITE)`
+              : ""}
           </button>
         ))
       )}

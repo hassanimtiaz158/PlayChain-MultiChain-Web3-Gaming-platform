@@ -31,6 +31,8 @@ export type SubmitPaymentInput = {
   amount?: string | number;
   txHash: string;
   nonce: number;
+  priceOverride?: string;
+  boostEffect?: { value: string; durationSeconds: number };
 };
 
 function chainKeyFor(chainId: number): ChainKey | null {
@@ -218,7 +220,16 @@ export class PaymentService {
       );
     }
 
-    const price = await this.getPrice(input.chainId, input.kind, input.itemId);
+    const price = input.priceOverride
+      ? {
+          chainId: input.chainId,
+          kind: input.kind,
+          itemId: input.itemId,
+          price: input.priceOverride,
+          bonus: null,
+          enabled: true,
+        }
+      : await this.getPrice(input.chainId, input.kind, input.itemId);
     const amount =
       input.amount === undefined ? price.price : String(input.amount);
     if (!pricesEqual(amount, price.price)) {
@@ -337,7 +348,14 @@ export class PaymentService {
             userId: wallet.userId,
             chainId: input.chainId,
             boostType: input.itemId,
-            value: String(bonus),
+            value: input.boostEffect?.value ?? String(bonus),
+            ...(input.boostEffect
+              ? {
+                  expiresAt: new Date(
+                    Date.now() + input.boostEffect.durationSeconds * 1000,
+                  ),
+                }
+              : {}),
           },
         });
       }

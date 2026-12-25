@@ -83,6 +83,8 @@ model Network {
   payments         GamePayment[]
   economyPrices    EconomyPrice[]
   rewardRules      RewardRule[]
+  upgradeConfigs   UpgradeConfig[]
+  boostConfigs     BoostConfig[]
   bridgeGeneral    BridgeTransaction[] @relation("BridgeGeneralChain")
   bridgeSources    BridgeTransaction[] @relation("BridgeSourceChain")
   bridgeDestinations BridgeTransaction[] @relation("BridgeDestinationChain")
@@ -325,6 +327,43 @@ model GamePayment {
   @@unique([userId, chainId, nonce])
   @@index([userId, chainId])
   @@index([chainId, kind])
+}
+
+model UpgradeConfig {
+  id               String   @id @default(uuid())
+  chainId          Int
+  upgradeId        String
+  name             String
+  price            String
+  maxLevel         Int      @default(10)
+  minTokenBalance  String   @default("0")
+  enabled          Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  network          Network  @relation(fields: [chainId], references: [chainId])
+
+  @@unique([chainId, upgradeId])
+  @@index([chainId, enabled])
+}
+
+model BoostConfig {
+  id               String   @id @default(uuid())
+  chainId          Int
+  boostType        String
+  name             String
+  price            String
+  value            String
+  durationSeconds  Int      @default(3600)
+  minTokenBalance  String   @default("0")
+  enabled          Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  network          Network  @relation(fields: [chainId], references: [chainId])
+
+  @@unique([chainId, boostType])
+  @@index([chainId, enabled])
 }
 
 model BridgeTransaction {

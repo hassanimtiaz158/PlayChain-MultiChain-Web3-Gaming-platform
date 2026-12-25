@@ -38,6 +38,7 @@ Migrations:
 - `20261218030000_game_events` — dedupe keys, validation and suspicious flags
 - `20261219000000_token_payments` — configurable prices and deduped payment records
 - `20261225000000_reward_processing` — reward rules and session-linked reward status
+- `20261225010000_upgrades_boosts` — configurable upgrade catalogs and boost rules
 
 Relationship reference: `RELATIONSHIPS.md`
 

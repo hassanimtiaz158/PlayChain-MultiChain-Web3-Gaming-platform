@@ -307,6 +307,8 @@ describe("Versioned REST API coverage", () => {
       "/api/v1/token/",
       "/api/v1/transactions",
       "/api/v1/config/upgrades",
+      "/api/v1/upgrades/catalog",
+      "/api/v1/boosts/rules",
       "/api/v1/rewards/",
       "/api/v1/rewards/rules",
       "/api/v1/purchases/",
