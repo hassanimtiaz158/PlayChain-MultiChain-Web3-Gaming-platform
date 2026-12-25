@@ -81,16 +81,16 @@ vi.mock("./lib/prisma.js", () => {
     },
   };
 
-  return {
-    prisma: new Proxy(prisma, {
-      get: (target, prop) => {
-        if (prop === "$transaction") {
-          return (fn: (tx: typeof prisma) => Promise<unknown>) => fn(prisma);
-        }
-        return target[prop as keyof typeof target] ?? delegate();
-      },
-    }),
-  };
+  const proxy = new Proxy(prisma, {
+    get: (target, prop) => {
+      if (prop === "$transaction") {
+        return (fn: (tx: typeof prisma) => Promise<unknown>) => fn(proxy);
+      }
+      return target[prop as keyof typeof target] ?? delegate();
+    },
+  });
+
+  return { prisma: proxy };
 });
 
 let app: FastifyInstance;
@@ -318,6 +318,7 @@ describe("Versioned REST API coverage", () => {
       "/api/v1/payments/catalog",
       "/api/v1/bridge/routes",
       "/api/v1/admin/users",
+      "/api/v1/admin/economy",
     ];
 
     for (const path of paths) {
@@ -376,6 +377,37 @@ describe("Versioned REST API coverage", () => {
     });
     expect(submit.statusCode).toBe(404);
     expect(submit.json()).toMatchObject({ error: "NOT_FOUND" });
+  });
+
+  it("updates economy configuration through the admin API", async () => {
+    app = await buildApp();
+    const snapshot = await app.inject({
+      method: "GET",
+      url: "/api/v1/admin/economy?chainId=1",
+    });
+    expect(snapshot.statusCode).toBe(200);
+    expect(snapshot.json()).toMatchObject({ chainId: 1 });
+
+    const updated = await app.inject({
+      method: "PUT",
+      url: "/api/v1/admin/economy/prices",
+      payload: {
+        chainId: 1,
+        kind: "energy",
+        itemId: "basic",
+        price: "0.04",
+        adminAddress: "0xadmin",
+      },
+    });
+    expect(updated.statusCode, updated.body).toBe(200);
+    expect(updated.json()).toMatchObject({ price: "0.04" });
+
+    const logs = await app.inject({
+      method: "GET",
+      url: "/api/v1/admin/audit-logs?action=economy.price.update",
+    });
+    expect(logs.statusCode).toBe(200);
+    expect(Array.isArray(logs.json())).toBe(true);
   });
 
   it("verifies a transaction through the token API", async () => {

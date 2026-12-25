@@ -1,11 +1,13 @@
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
+import { EconomyConfigService } from "../administration/economy-config.js";
 import { requireFound } from "../helpers.js";
 import { ProgressionService } from "../progression/service.js";
 import { UpgradeService } from "./service.js";
 
 const service = new UpgradeService();
 const progression = new ProgressionService();
+const economy = new EconomyConfigService();
 const createSchema = z.object({
   userId: z.string().min(1),
   chainId: z.number().int(),
@@ -22,6 +24,8 @@ const catalogUpsertSchema = z.object({
   maxLevel: z.number().int().positive(),
   minTokenBalance: z.string().min(1).default("0"),
   enabled: z.boolean().optional(),
+  adminId: z.string().min(1).optional(),
+  adminAddress: z.string().min(1).optional(),
 });
 const buySchema = z.object({
   walletAddress: z.string().min(1),
@@ -42,10 +46,10 @@ export const upgradesModule: FastifyPluginAsync = async (app) => {
 
   app.put("/catalog", async (request) => {
     const body = catalogUpsertSchema.parse(request.body);
-    return progression.upsertUpgrade({
-      ...body,
-      enabled: body.enabled ?? true,
-    });
+    return economy.updateUpgradeConfig(
+      { ...body, enabled: body.enabled ?? true },
+      body,
+    );
   });
 
   app.post("/buy", async (request) => {

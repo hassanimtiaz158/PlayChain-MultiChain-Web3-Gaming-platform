@@ -1,10 +1,12 @@
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
+import { EconomyConfigService } from "../administration/economy-config.js";
 import { requireFound } from "../helpers.js";
 import { PAYMENT_KINDS } from "./catalog.js";
 import { PaymentService } from "./service.js";
 
 const service = new PaymentService();
+const economy = new EconomyConfigService();
 const kindSchema = z.enum(PAYMENT_KINDS);
 const listSchema = z.object({
   chainId: z.coerce.number().int().optional(),
@@ -20,6 +22,8 @@ const priceSchema = z.object({
   price: z.union([z.number().nonnegative(), z.string().min(1)]),
   bonus: z.number().int().nonnegative().nullable().optional(),
   enabled: z.boolean().optional(),
+  adminId: z.string().min(1).optional(),
+  adminAddress: z.string().min(1).optional(),
 });
 const submitSchema = z.object({
   walletAddress: z.string().min(1),
@@ -44,7 +48,7 @@ export const paymentsModule: FastifyPluginAsync = async (app) => {
 
   app.put("/prices", async (request) => {
     const body = priceSchema.parse(request.body);
-    return service.upsertPrice(body);
+    return economy.updatePrice(body, body);
   });
 
   app.post("/submit", async (request) => {

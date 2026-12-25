@@ -1,11 +1,13 @@
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
+import { EconomyConfigService } from "../administration/economy-config.js";
 import { requireFound } from "../helpers.js";
 import { ProgressionService } from "../progression/service.js";
 import { BoostService } from "./service.js";
 
 const service = new BoostService();
 const progression = new ProgressionService();
+const economy = new EconomyConfigService();
 const createSchema = z.object({
   userId: z.string().min(1),
   chainId: z.number().int(),
@@ -24,6 +26,8 @@ const rulesUpsertSchema = z.object({
   durationSeconds: z.number().int().positive(),
   minTokenBalance: z.string().min(1).default("0"),
   enabled: z.boolean().optional(),
+  adminId: z.string().min(1).optional(),
+  adminAddress: z.string().min(1).optional(),
 });
 const activateSchema = z.object({
   walletAddress: z.string().min(1),
@@ -44,10 +48,10 @@ export const boostsModule: FastifyPluginAsync = async (app) => {
 
   app.put("/rules", async (request) => {
     const body = rulesUpsertSchema.parse(request.body);
-    return progression.upsertBoostRule({
-      ...body,
-      enabled: body.enabled ?? true,
-    });
+    return economy.updateBoostConfig(
+      { ...body, enabled: body.enabled ?? true },
+      body,
+    );
   });
 
   app.post("/activate", async (request) => {

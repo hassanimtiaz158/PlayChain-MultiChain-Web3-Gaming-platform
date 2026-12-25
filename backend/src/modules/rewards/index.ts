@@ -1,9 +1,11 @@
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
+import { EconomyConfigService } from "../administration/economy-config.js";
 import { requireFound } from "../helpers.js";
 import { RewardService } from "./service.js";
 
 const service = new RewardService();
+const economy = new EconomyConfigService();
 const listSchema = z.object({
   userId: z.string().optional(),
   chainId: z.coerce.number().int().optional(),
@@ -18,6 +20,8 @@ const ruleSchema = z.object({
   minScore: z.number().int().nonnegative(),
   amount: z.string().min(1),
   enabled: z.boolean().optional(),
+  adminId: z.string().min(1).optional(),
+  adminAddress: z.string().min(1).optional(),
 });
 const processSchema = z.object({
   sessionId: z.string().min(1),
@@ -45,7 +49,10 @@ export const rewardsModule: FastifyPluginAsync = async (app) => {
 
   app.put("/rules", async (request) => {
     const body = ruleSchema.parse(request.body);
-    return service.upsertRule({ ...body, enabled: body.enabled ?? true });
+    return economy.updateRewardRule(
+      { ...body, enabled: body.enabled ?? true },
+      body,
+    );
   });
 
   app.post("/process", async (request) => {
