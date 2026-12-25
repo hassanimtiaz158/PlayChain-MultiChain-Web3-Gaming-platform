@@ -127,6 +127,29 @@ export class GameSessionService {
     );
   }
 
+  async getProgressByWallet(walletAddress: string, chainId: number) {
+    const wallet = await prisma.wallet.findFirst({
+      where: { address: walletAddress, chainId },
+    });
+    const fallback = { chainId, level: 1, energy: 0 };
+    if (!wallet) return fallback;
+
+    const progress = await prisma.playerProgress.findUnique({
+      where: { userId_chainId: { userId: wallet.userId, chainId } },
+    });
+    return progress ?? { ...fallback, userId: wallet.userId };
+  }
+
+  getProgressBySession(id: string) {
+    return this.findById(id).then((session) =>
+      prisma.playerProgress.findUnique({
+        where: {
+          userId_chainId: { userId: session.userId, chainId: session.chainId },
+        },
+      }),
+    );
+  }
+
   guestBoost() {
     return EMPTY_BOOST;
   }

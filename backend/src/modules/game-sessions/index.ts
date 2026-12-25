@@ -1,8 +1,12 @@
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
+import { getChainConfig } from "../../blockchain/config.js";
+import { EconomyConfigService } from "../administration/economy-config.js";
+import { GAMEPLAY_CHAIN_IDS } from "../payments/catalog.js";
 import { GameSessionService } from "./service.js";
 
 const service = new GameSessionService();
+const economy = new EconomyConfigService();
 const createSchema = z.object({
   userId: z.string().min(1).optional(),
   walletAddress: z.string().min(1).optional(),
@@ -13,13 +17,46 @@ const boostSchema = z.object({
   wallet: z.string().min(1),
   chainId: z.coerce.number().int(),
 });
+const progressQuerySchema = z.object({
+  wallet: z.string().min(1),
+  chainId: z.coerce.number().int(),
+});
 const progressSchema = z.object({
   level: z.number().int().nonnegative().optional(),
   energy: z.number().int().nonnegative().optional(),
 });
+const configQuerySchema = z.object({
+  chainId: z.coerce.number().int(),
+});
 
 export const gameSessionsModule: FastifyPluginAsync = async (app) => {
   app.get("/", async () => service.list());
+
+  app.get("/config", async (request) => {
+    const { chainId } = configQuerySchema.parse(request.query);
+    if (!GAMEPLAY_CHAIN_IDS.includes(chainId)) {
+      return { chainId, supported: false };
+    }
+    const chain = getChainConfig(chainId);
+    const catalog = await economy.snapshot(chainId);
+    return {
+      supported: true,
+      network: chain
+        ? {
+            chainId: chain.id,
+            name: chain.name,
+            tokenAddress: chain.tokenAddress,
+            explorer: chain.explorer,
+          }
+        : null,
+      ...catalog,
+    };
+  });
+
+  app.get("/progress", async (request) => {
+    const query = progressQuerySchema.parse(request.query);
+    return service.getProgressByWallet(query.wallet, query.chainId);
+  });
 
   app.get("/boost", async (request) => {
     const query = boostSchema.parse(request.query);
@@ -47,6 +84,11 @@ export const gameSessionsModule: FastifyPluginAsync = async (app) => {
   app.post("/sessions/:id/start", async (request) => {
     const { id } = request.params as { id: string };
     return service.start(id);
+  });
+
+  app.get("/sessions/:id/progress", async (request) => {
+    const { id } = request.params as { id: string };
+    return service.getProgressBySession(id);
   });
 
   app.post("/sessions/:id/progress", async (request) => {

@@ -10,7 +10,17 @@ import WalletControls from "@/app/_components/WalletControls";
 import TransactionStatus from "@/app/_components/TransactionStatus";
 import NetworkSelector from "@/app/_components/NetworkSelector";
 import TokenBalance from "@/app/_components/TokenBalance";
-import { apiGet, apiPost } from "@/lib/api/client";
+import { apiPost } from "@/lib/api/client";
+import {
+  createGameSession,
+  endGameSession,
+  getGameBoost,
+  getGameConfig,
+  getPlayerProgress,
+  saveSessionProgress,
+  startGameSession,
+  submitScore,
+} from "@/lib/game/api";
 import { GAMEPLAY_CHAIN_KEYS } from "@/app/chain/config";
 
 const EMPTY_BOOST = { HP: 0, Armor: 0, Speed: 0, Luck: 0 };
@@ -44,7 +54,20 @@ export default function GamePage() {
     queryKey: ["boosting", address, chainId],
     enabled: !!address,
     retry: 0,
-    queryFn: () => apiGet(`/game/boost?wallet=${address}&chainId=${chainId}`),
+    queryFn: () => getGameBoost(address, chainId),
+  });
+
+  const { data: gameConfig } = useQuery({
+    queryKey: ["game-config", chainId],
+    retry: 0,
+    queryFn: () => getGameConfig(chainId),
+  });
+
+  const { data: progress } = useQuery({
+    queryKey: ["progress", address, chainId],
+    enabled: !!address,
+    retry: 0,
+    queryFn: () => getPlayerProgress(address, chainId),
   });
 
   useEffect(() => {
@@ -60,8 +83,12 @@ export default function GamePage() {
   }, []);
 
   useEffect(() => {
-    if (isLoaded) sendMessage("MainMenu", "BoostingData", boostingData);
-  }, [isLoaded, boostingData, sendMessage]);
+    if (isLoaded) {
+      sendMessage("MainMenu", "BoostingData", boostingData);
+      if (progress) sendMessage("MainMenu", "ProgressData", progress);
+      if (gameConfig) sendMessage("MainMenu", "GameConfig", gameConfig);
+    }
+  }, [isLoaded, boostingData, progress, gameConfig, sendMessage]);
 
   const handlePlayGame = useCallback(
     async (playGameData) => {
@@ -73,12 +100,12 @@ export default function GamePage() {
         return;
       }
       try {
-        const session = await apiPost("/game/sessions", {
+        const session = await createGameSession({
           walletAddress: address,
           chainId,
           playGameData,
         });
-        await apiPost(`/game/sessions/${session.id}/start`, {});
+        await startGameSession(session.id);
         setGameSessionId(session.id);
         setTxHash(session.txHash ?? null);
         setIsGameActive(true);
@@ -93,7 +120,7 @@ export default function GamePage() {
     async (gameOverData) => {
       if (!isGameActive || !gameSessionId) return;
       try {
-        await apiPost("/scores", {
+        await submitScore({
           walletAddress: address,
           chainId,
           sessionId: gameSessionId,
@@ -108,6 +135,7 @@ export default function GamePage() {
         } catch {
           // Reward eligibility is non-blocking for finishing the game.
         }
+        await endGameSession(gameSessionId);
         setIsGameActive(false);
         setGameSessionId(null);
       } catch (error) {
@@ -144,14 +172,35 @@ export default function GamePage() {
     [address, chainId, messageApi, sendMessage],
   );
 
+  const handleProgress = useCallback(
+    async (progressData) => {
+      if (!gameSessionId) return;
+      try {
+        await saveSessionProgress(gameSessionId, {
+          ...(progressData?.level !== undefined
+            ? { level: Number(progressData.level) }
+            : {}),
+          ...(progressData?.energy !== undefined
+            ? { energy: Number(progressData.energy) }
+            : {}),
+        });
+      } catch (error) {
+        messageApi.error(error.message);
+      }
+    },
+    [gameSessionId, messageApi],
+  );
+
   useEffect(() => {
     addEventListener("ReactPlayGame", handlePlayGame);
     addEventListener("ReactGameOver", handleGameOver);
     addEventListener("ReactPayment", handlePayment);
+    addEventListener("ReactProgress", handleProgress);
     return () => {
       removeEventListener("ReactPlayGame", handlePlayGame);
       removeEventListener("ReactGameOver", handleGameOver);
       removeEventListener("ReactPayment", handlePayment);
+      removeEventListener("ReactProgress", handleProgress);
     };
   }, [
     addEventListener,
@@ -159,6 +208,7 @@ export default function GamePage() {
     handlePlayGame,
     handleGameOver,
     handlePayment,
+    handleProgress,
   ]);
 
   if (!isConnected || isFetching) {

@@ -335,6 +335,8 @@ describe("Versioned REST API coverage", () => {
       "/api/v1/game/sessions",
       "/api/v1/game/boost?wallet=0x123&chainId=1",
       "/api/v1/game/boost/guest",
+      "/api/v1/game/config?chainId=1",
+      "/api/v1/game/progress?wallet=0x123&chainId=1",
       "/api/v1/game/events",
       "/api/v1/scores/",
       "/api/v1/leaderboard/",
@@ -373,6 +375,36 @@ describe("Versioned REST API coverage", () => {
 
     expect([404, 200]).toContain(response.statusCode);
     expect(response.json()).toMatchObject({ error: "NOT_FOUND" });
+  });
+
+  it("serves game configuration and chain-specific player progress", async () => {
+    app = await buildApp();
+    const config = await app.inject({
+      method: "GET",
+      url: "/api/v1/game/config?chainId=1",
+    });
+    expect(config.statusCode).toBe(200);
+    expect(config.json()).toMatchObject({
+      chainId: 1,
+      supported: true,
+      network: { chainId: 1 },
+    });
+    expect(config.json()).toHaveProperty("prices");
+    expect(config.json()).toHaveProperty("upgrades");
+    expect(config.json()).toHaveProperty("boosts");
+
+    const unsupported = await app.inject({
+      method: "GET",
+      url: "/api/v1/game/config?chainId=10088",
+    });
+    expect(unsupported.json()).toMatchObject({ supported: false });
+
+    const progress = await app.inject({
+      method: "GET",
+      url: `/api/v1/game/progress?wallet=${WALLET}&chainId=1`,
+    });
+    expect(progress.statusCode).toBe(200);
+    expect(progress.json()).toMatchObject({ chainId: 1, level: 1, energy: 0 });
   });
 
   it("exposes a chain-specific payment catalog and validates submissions", async () => {

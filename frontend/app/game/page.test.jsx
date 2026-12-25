@@ -158,6 +158,33 @@ describe("Unity WebGL game page (end-to-end integration)", () => {
       "/rewards/process",
       expect.objectContaining({ sessionId: "session-1", chainId: 1 }),
     );
+    expect(state.apiPost).toHaveBeenCalledWith(
+      "/game/sessions/session-1/end",
+      {},
+    );
+    expect(state.apiGet).toHaveBeenCalledWith(
+      `/game/progress?wallet=${ACCOUNT}&chainId=1`,
+    );
+    expect(state.apiGet).toHaveBeenCalledWith("/game/config?chainId=1");
+  });
+
+  it("saves player progress from ReactProgress events", async () => {
+    renderGame();
+    fireEvent.click(screen.getByRole("button", { name: "Connect wallet" }));
+
+    await waitFor(() => expect(state.listeners.ReactPlayGame).toBeDefined());
+    await act(async () => {
+      await state.listeners.ReactPlayGame({ started: true });
+    });
+    await waitFor(() => expect(state.listeners.ReactProgress).toBeDefined());
+    await act(async () => {
+      await state.listeners.ReactProgress({ level: 3, energy: 12 });
+    });
+
+    expect(state.apiPost).toHaveBeenCalledWith(
+      "/game/sessions/session-1/progress",
+      { level: 3, energy: 12 },
+    );
   });
 
   it("submits verified token payments from ReactPayment events", async () => {

@@ -1,7 +1,11 @@
+"use client";
+
+import Leaderboard from "@/app/_components/Leaderboard";
+
 export default function Home() {
   return (
     <main
-      className="flex min-h-screen items-center justify-center bg-cover bg-center"
+      className="flex min-h-screen flex-col items-center justify-center gap-8 bg-cover bg-center"
       style={{ backgroundImage: "url('/images/main-background.png')" }}
     >
       <div className="text-center">
@@ -10,6 +14,7 @@ export default function Home() {
           Trade smarter, survive longer.
         </p>
       </div>
+      <Leaderboard />
     </main>
   );
 }
