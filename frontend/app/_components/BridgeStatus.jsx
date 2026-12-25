@@ -7,6 +7,7 @@ import {
   retryBridgeTransaction,
 } from "@/lib/token/api";
 import TransactionStatus from "@/app/_components/TransactionStatus";
+import StatusBanner from "@/app/_components/StatusBanner";
 
 const FAILURE_STATUSES = [
   "FAILED",
@@ -39,8 +40,10 @@ export default function BridgeStatus({ id }) {
   });
 
   if (!id) return null;
-  if (isLoading) return <p>Bridge status: loading</p>;
-  if (!transfer) return <p>Bridge status: unavailable</p>;
+  if (isLoading)
+    return <StatusBanner loading message="Bridge status: loading" />;
+  if (!transfer)
+    return <StatusBanner tone="error" message="Bridge status: unavailable" />;
 
   return (
     <section className="flex flex-col gap-2">
@@ -66,9 +69,19 @@ export default function BridgeStatus({ id }) {
       {transfer.delayedSince && (
         <p>Bridge delayed since {transfer.delayedSince}</p>
       )}
+      {transfer.status === "COMPLETED" && (
+        <StatusBanner tone="success" message="Bridge transfer completed" />
+      )}
       {FAILURE_STATUSES.includes(transfer.status) && (
-        <div role="alert">
-          <p>Bridge issue: {transfer.lastError ?? transfer.status}</p>
+        <StatusBanner
+          tone="error"
+          message={`Bridge issue: ${transfer.lastError ?? transfer.status}`}
+          guidance={
+            ["FAILED", "RETRY_REQUIRED"].includes(transfer.status)
+              ? "Retry the failed stage, or request a refund if the transfer cannot complete."
+              : "A refund has been requested or completed. Check the destination or source explorer for status."
+          }
+        >
           {["FAILED", "RETRY_REQUIRED"].includes(transfer.status) && (
             <div className="flex flex-wrap gap-2">
               {["source", "message", "destination"].map((stage) => (
@@ -87,10 +100,10 @@ export default function BridgeStatus({ id }) {
               Request refund
             </button>
           )}
-        </div>
+        </StatusBanner>
       )}
-      {retry.error && <p>{retry.error.message}</p>}
-      {refund.error && <p>{refund.error.message}</p>}
+      {retry.error && <StatusBanner tone="error" error={retry.error} />}
+      {refund.error && <StatusBanner tone="error" error={refund.error} />}
     </section>
   );
 }

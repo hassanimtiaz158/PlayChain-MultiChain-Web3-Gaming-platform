@@ -22,6 +22,7 @@ import {
   submitScore,
 } from "@/lib/game/api";
 import { GAMEPLAY_CHAIN_KEYS } from "@/app/chain/config";
+import StatusBanner from "@/app/_components/StatusBanner";
 
 const EMPTY_BOOST = { HP: 0, Armor: 0, Speed: 0, Luck: 0 };
 
@@ -31,6 +32,7 @@ export default function GamePage() {
   const [isGameActive, setIsGameActive] = useState(false);
   const [isPortrait, setIsPortrait] = useState(false);
   const [txHash, setTxHash] = useState(null);
+  const [gameError, setGameError] = useState(null);
 
   const { address, isConnected } = useAccount();
   const chainId = useChainId();
@@ -110,6 +112,7 @@ export default function GamePage() {
         setTxHash(session.txHash ?? null);
         setIsGameActive(true);
       } catch (error) {
+        setGameError(error);
         messageApi.error(error.message);
       }
     },
@@ -139,6 +142,7 @@ export default function GamePage() {
         setIsGameActive(false);
         setGameSessionId(null);
       } catch (error) {
+        setGameError(error);
         messageApi.error(error.message);
       }
     },
@@ -166,6 +170,7 @@ export default function GamePage() {
         sendMessage("MainMenu", "PaymentVerified", result?.effect ?? {});
         messageApi.success("Payment verified");
       } catch (error) {
+        setGameError(error);
         messageApi.error(error.message);
       }
     },
@@ -185,6 +190,7 @@ export default function GamePage() {
             : {}),
         });
       } catch (error) {
+        setGameError(error);
         messageApi.error(error.message);
       }
     },
@@ -232,6 +238,16 @@ export default function GamePage() {
       onTouchStart={enterFullScreen}
     >
       {contextHolder}
+      {gameError && (
+        <div className="p-2">
+          <StatusBanner
+            tone="error"
+            error={gameError}
+            onRetry={() => setGameError(null)}
+            retryLabel="Dismiss"
+          />
+        </div>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2 p-2">
         <NetworkSelector />
         <TokenBalance />

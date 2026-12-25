@@ -5,6 +5,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useAccount, useChainId } from "wagmi";
 import { createPurchase, getPaymentCatalog } from "@/lib/token/api";
 import { ENERGY_PACKAGES, MULTIPLY_PACKAGES } from "@/app/game/constants";
+import StatusBanner from "@/app/_components/StatusBanner";
 import TransactionStatus from "@/app/_components/TransactionStatus";
 
 const TIERS = ["basic", "popular", "premium"];
@@ -13,8 +14,9 @@ export default function PurchaseInterface() {
   const { address } = useAccount();
   const chainId = useChainId();
   const [txHash, setTxHash] = useState(null);
+  const [selected, setSelected] = useState(null);
 
-  const { data: catalog = [] } = useQuery({
+  const { data: catalog = [], isLoading } = useQuery({
     queryKey: ["payment-catalog", chainId],
     retry: 0,
     queryFn: () => getPaymentCatalog(chainId),
@@ -39,7 +41,10 @@ export default function PurchaseInterface() {
         amount: String(configured?.price ?? pkg.amount),
       });
     },
-    onSuccess: (data) => setTxHash(data.txHash ?? null),
+    onSuccess: (data, pkg) => {
+      setSelected(pkg);
+      setTxHash(data.txHash ?? null);
+    },
   });
 
   const packages = [...ENERGY_PACKAGES, ...MULTIPLY_PACKAGES];
@@ -47,6 +52,7 @@ export default function PurchaseInterface() {
   return (
     <section className="flex flex-col gap-2">
       <h2 className="text-lg">Purchases</h2>
+      {isLoading && <StatusBanner loading message="Loading packages…" />}
       {packages.map((pkg) => (
         <button
           key={`${pkg.type}-${pkg.tier}`}
@@ -57,8 +63,27 @@ export default function PurchaseInterface() {
           {pkg.label} {pkg.type} — {pkg.bonus} ({pkg.amount} WHITE)
         </button>
       ))}
-      {purchase.error && <p>{purchase.error.message}</p>}
-      <TransactionStatus hash={txHash} chainId={chainId} />
+      {purchase.isPending && (
+        <StatusBanner tone="pending" loading message="Submitting purchase…" />
+      )}
+      {purchase.isSuccess && (
+        <StatusBanner
+          tone="success"
+          message={`${selected?.label ?? "Package"} purchase submitted`}
+        />
+      )}
+      {purchase.error && (
+        <StatusBanner
+          tone="error"
+          error={purchase.error}
+          onRetry={() => selected && purchase.mutate(selected)}
+        />
+      )}
+      <TransactionStatus
+        hash={txHash}
+        chainId={chainId}
+        onRetry={() => selected && purchase.mutate(selected)}
+      />
     </section>
   );
 }

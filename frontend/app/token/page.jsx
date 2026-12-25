@@ -8,6 +8,8 @@ import BoostInterface from "@/app/_components/BoostInterface";
 import BridgeInterface from "@/app/_components/BridgeInterface";
 import NetworkSelector from "@/app/_components/NetworkSelector";
 import WalletControls from "@/app/_components/WalletControls";
+import NetworkGuard from "@/app/_components/NetworkGuard";
+import BalanceGuard from "@/app/_components/BalanceGuard";
 
 export default function TokenPage() {
   return (
@@ -17,6 +19,8 @@ export default function TokenPage() {
       </h1>
       <NetworkSelector />
       <WalletControls />
+      <NetworkGuard />
+      <BalanceGuard />
       <TokenMetadata />
       <TokenBalance />
       <TokenTransactions />

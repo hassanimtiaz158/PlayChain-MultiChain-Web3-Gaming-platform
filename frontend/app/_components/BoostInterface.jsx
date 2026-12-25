@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useAccount, useChainId } from "wagmi";
 import { getBoostRules, getBoostStats } from "@/lib/token/api";
+import StatusBanner from "@/app/_components/StatusBanner";
 
 export default function BoostInterface() {
   const { address } = useAccount();
@@ -15,7 +16,7 @@ export default function BoostInterface() {
     queryFn: () => getBoostStats(address, chainId),
   });
 
-  const { data: rules = [] } = useQuery({
+  const { data: rules = [], isLoading: rulesLoading } = useQuery({
     queryKey: ["boost-rules", chainId],
     retry: 0,
     queryFn: () => getBoostRules(chainId),
@@ -39,6 +40,7 @@ export default function BoostInterface() {
           </p>
         ))
       )}
+      {rulesLoading && <StatusBanner loading message="Loading boost rules…" />}
       {ruleList.length > 0 && (
         <ul>
           {ruleList.map((rule) => (

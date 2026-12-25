@@ -17,6 +17,9 @@ import {
 } from "@/lib/token/api";
 import TransactionStatus from "@/app/_components/TransactionStatus";
 import BridgeStatus from "@/app/_components/BridgeStatus";
+import StatusBanner from "@/app/_components/StatusBanner";
+import NetworkGuard from "@/app/_components/NetworkGuard";
+import BalanceGuard from "@/app/_components/BalanceGuard";
 
 const ERC20_ABI = [
   {
@@ -53,7 +56,7 @@ export default function BridgeInterface() {
   const [approvalHash, setApprovalHash] = useState(null);
   const [bridgeId, setBridgeId] = useState(null);
 
-  const { data: routes = [] } = useQuery({
+  const { data: routes = [], isLoading: routesLoading } = useQuery({
     queryKey: ["bridge-routes"],
     retry: 0,
     queryFn: getBridgeRoutes,
@@ -61,7 +64,7 @@ export default function BridgeInterface() {
   const routeList = Array.isArray(routes) ? routes : [];
   const selectedRoute = routeId || routeList[0]?.id || "";
 
-  const { data: quote } = useQuery({
+  const { data: quote, isLoading: quoteLoading } = useQuery({
     queryKey: ["bridge-quote", selectedRoute, amount],
     enabled: Boolean(selectedRoute && Number(amount) > 0),
     retry: 0,
@@ -114,6 +117,14 @@ export default function BridgeInterface() {
   return (
     <section className="flex flex-col gap-2">
       <h2 className="text-lg">Bridge WHITE</h2>
+      {routesLoading && (
+        <StatusBanner loading message="Loading bridge routes…" />
+      )}
+      {quoteLoading && (
+        <StatusBanner loading message="Fetching bridge quote…" />
+      )}
+      <NetworkGuard expectedChainId={quote?.sourceChainId} />
+      <BalanceGuard requiredWhite={amount || "0"} />
       <select
         aria-label="Bridge route"
         value={selectedRoute}
@@ -174,10 +185,45 @@ export default function BridgeInterface() {
       >
         Bridge
       </button>
-      {approve.error && <p>{approve.error.message}</p>}
-      {bridge.error && <p>{bridge.error.message}</p>}
+      {approve.isPending && (
+        <StatusBanner tone="pending" loading message="Approving WHITE…" />
+      )}
+      {approve.isSuccess && (
+        <StatusBanner tone="success" message="WHITE approval submitted" />
+      )}
+      {approve.error && (
+        <StatusBanner
+          tone="error"
+          error={approve.error}
+          onRetry={() => approve.mutate()}
+        />
+      )}
+      {bridge.isPending && (
+        <StatusBanner
+          tone="pending"
+          loading
+          message="Submitting bridge transaction…"
+        />
+      )}
+      {bridge.isSuccess && (
+        <StatusBanner
+          tone="success"
+          message="Bridge transaction created — tracking progress below"
+        />
+      )}
+      {bridge.error && (
+        <StatusBanner
+          tone="error"
+          error={bridge.error}
+          onRetry={() => bridge.mutate()}
+        />
+      )}
       <BridgeStatus id={bridgeId} />
-      <TransactionStatus hash={approvalHash} chainId={quote?.sourceChainId} />
+      <TransactionStatus
+        hash={approvalHash}
+        chainId={quote?.sourceChainId}
+        onRetry={() => approve.mutate()}
+      />
     </section>
   );
 }

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useAccount, useChainId } from "wagmi";
 import { claimReward, getRewards } from "@/lib/token/api";
+import StatusBanner from "@/app/_components/StatusBanner";
 import TransactionStatus from "@/app/_components/TransactionStatus";
 
 export default function RewardInterface() {
@@ -12,7 +13,7 @@ export default function RewardInterface() {
   const [claimHash, setClaimHash] = useState("");
   const [txHash, setTxHash] = useState(null);
 
-  const { data: rewards = [] } = useQuery({
+  const { data: rewards = [], isLoading } = useQuery({
     queryKey: ["rewards", address, chainId],
     enabled: Boolean(address),
     retry: 0,
@@ -34,7 +35,8 @@ export default function RewardInterface() {
   return (
     <section className="flex flex-col gap-2">
       <h2 className="text-lg">Rewards</h2>
-      {list.length === 0 ? (
+      {isLoading && <StatusBanner loading message="Loading rewards…" />}
+      {!isLoading && list.length === 0 ? (
         <p>No rewards yet.</p>
       ) : (
         <ul>
@@ -58,8 +60,28 @@ export default function RewardInterface() {
       >
         Verify claim
       </button>
-      {claim.error && <p>{claim.error.message}</p>}
-      <TransactionStatus hash={txHash} chainId={chainId} />
+      {claim.isPending && (
+        <StatusBanner
+          tone="pending"
+          loading
+          message="Verifying reward claim…"
+        />
+      )}
+      {claim.isSuccess && (
+        <StatusBanner tone="success" message="Reward claim verified" />
+      )}
+      {claim.error && (
+        <StatusBanner
+          tone="error"
+          error={claim.error}
+          onRetry={() => claim.mutate()}
+        />
+      )}
+      <TransactionStatus
+        hash={txHash}
+        chainId={chainId}
+        onRetry={() => claim.mutate()}
+      />
     </section>
   );
 }
