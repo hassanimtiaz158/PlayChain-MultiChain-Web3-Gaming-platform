@@ -14,3 +14,4 @@ export { boostsModule } from "./boosts/index.js";
 export { paymentsModule } from "./payments/index.js";
 export { bridgeTransactionsModule } from "./bridge-transactions/index.js";
 export { administrationModule } from "./administration/index.js";
+export { indexingModule } from "./indexing/index.js";

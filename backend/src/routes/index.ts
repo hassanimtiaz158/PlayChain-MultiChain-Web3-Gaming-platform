@@ -6,6 +6,7 @@ import {
   bridgeTransactionsModule,
   gameEventsModule,
   gameSessionsModule,
+  indexingModule,
   leaderboardsModule,
   networksModule,
   paymentsModule,
@@ -50,4 +51,5 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   await app.register(paymentsModule, { prefix: "/api/v1/payments" });
   await app.register(bridgeTransactionsModule, { prefix: "/api/v1/bridge" });
   await app.register(administrationModule, { prefix: "/api/v1/admin" });
+  await app.register(indexingModule, { prefix: "/api/v1/indexing" });
 }

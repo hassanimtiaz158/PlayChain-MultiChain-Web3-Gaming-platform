@@ -393,17 +393,20 @@ model BridgeTransaction {
 }
 
 model ContractEvent {
-  id        String   @id @default(uuid())
-  chainId   Int
-  txHash    String
-  logIndex  Int
-  eventName String
-  payload   String
-  createdAt DateTime @default(now())
+  id          String   @id @default(uuid())
+  chainId     Int
+  address     String?
+  blockNumber BigInt?
+  txHash      String
+  logIndex    Int
+  eventName   String
+  payload     String
+  createdAt   DateTime @default(now())
 
-  network   Network @relation(fields: [chainId], references: [chainId])
+  network     Network  @relation(fields: [chainId], references: [chainId])
 
   @@unique([chainId, txHash, logIndex])
+  @@index([chainId, address, eventName])
 }
 
 model GameConfiguration {

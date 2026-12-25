@@ -39,6 +39,7 @@ Migrations:
 - `20261219000000_token_payments` — configurable prices and deduped payment records
 - `20261225000000_reward_processing` — reward rules and session-linked reward status
 - `20261225010000_upgrades_boosts` — configurable upgrade catalogs and boost rules
+- `20261225020000_contract_event_source` — contract address and block number on indexed events
 
 Relationship reference: `RELATIONSHIPS.md`
 
