@@ -1,6 +1,7 @@
 import "./globals.css";
 import WagmiProviders from "@/lib/wagmi/provider";
 import ReactQueryProviders from "@/lib/react-query/providers";
+import AuthProvider from "@/lib/auth/AuthProvider";
 import StyledComponentsRegistry from "@/lib/styled-components/registry";
 
 export const metadata = {
@@ -15,7 +16,9 @@ export default function RootLayout({ children }) {
       <body className="bg-black text-white h-[100dvh]">
         <WagmiProviders>
           <ReactQueryProviders>
-            <StyledComponentsRegistry>{children}</StyledComponentsRegistry>
+            <AuthProvider>
+              <StyledComponentsRegistry>{children}</StyledComponentsRegistry>
+            </AuthProvider>
           </ReactQueryProviders>
         </WagmiProviders>
       </body>

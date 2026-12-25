@@ -2,22 +2,26 @@
 
 import {
   useAccount,
+  useChainId,
   useConnect,
   useConnections,
   useDisconnect,
   useSwitchAccount,
 } from "wagmi";
 import NetworkSelector from "@/app/_components/NetworkSelector";
+import { useAuth } from "@/lib/auth/AuthProvider";
 
 const shortAddress = (value) =>
   value ? `${value.slice(0, 6)}...${value.slice(-4)}` : "";
 
 export default function WalletControls() {
   const { address, isConnected } = useAccount();
+  const chainIdFromWallet = useChainId();
   const { connect, connectors, isPending } = useConnect();
   const connections = useConnections();
   const { switchAccount } = useSwitchAccount();
   const { disconnect } = useDisconnect();
+  const { status, error, authenticate } = useAuth();
 
   if (!isConnected || !address) {
     return (
@@ -63,6 +67,16 @@ export default function WalletControls() {
           </option>
         ))}
       </select>
+      {status === "authenticated" ? (
+        <span>Signed in</span>
+      ) : status === "error" ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <span>{error ?? "Sign-in failed"}</span>
+          <button onClick={() => authenticate(address, chainIdFromWallet)}>
+            Sign in
+          </button>
+        </div>
+      ) : null}
       <button onClick={() => disconnect()}>Disconnect</button>
     </div>
   );

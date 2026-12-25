@@ -1,5 +1,6 @@
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
+import { env } from "../../config/env.js";
 import { authenticate, currentUser } from "./middleware.js";
 import { AuthService } from "./service.js";
 
@@ -32,12 +33,15 @@ export const authModule: FastifyPluginAsync = async (app) => {
       body.signature,
     );
 
-    const token = app.jwt.sign({
-      sub: user.id,
-      sessionId: session.id,
-      walletAddress: body.walletAddress,
-      chainId: body.chainId,
-    });
+    const token = app.jwt.sign(
+      {
+        sub: user.id,
+        sessionId: session.id,
+        walletAddress: body.walletAddress,
+        chainId: body.chainId,
+      },
+      { expiresIn: env.AUTH_SESSION_TTL_SECONDS },
+    );
 
     return { token, user };
   });
@@ -47,7 +51,18 @@ export const authModule: FastifyPluginAsync = async (app) => {
   });
 
   app.post("/refresh", { preHandler: authenticate }, async (request) => {
-    return { token: app.jwt.sign(currentUser(request)) };
+    const payload = currentUser(request);
+    return {
+      token: app.jwt.sign(
+        {
+          sub: payload.sub,
+          sessionId: payload.sessionId,
+          walletAddress: payload.walletAddress,
+          chainId: payload.chainId,
+        },
+        { expiresIn: env.AUTH_SESSION_TTL_SECONDS },
+      ),
+    };
   });
 
   app.post("/logout", { preHandler: authenticate }, async (request) => {

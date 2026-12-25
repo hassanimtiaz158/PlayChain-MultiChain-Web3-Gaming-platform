@@ -97,6 +97,8 @@ let app: FastifyInstance;
 
 beforeEach(() => {
   state.session.consumed = false;
+  state.session.walletAddress = WALLET;
+  state.session.chainId = 1;
   state.session.expiresAt = new Date(Date.now() + 60_000);
   state.verifyMessage.mockClear().mockResolvedValue(true);
 });
@@ -263,6 +265,38 @@ describe("Authentication", () => {
     });
     expect(allowed.statusCode).toBe(200);
     expect(allowed.json()).toMatchObject({ id: "user-1" });
+  });
+
+  it("invalidates /me when the underlying session is consumed or the wallet changes", async () => {
+    app = await buildApp();
+    const verified = await app.inject({
+      method: "POST",
+      url: "/api/v1/auth/verify",
+      payload: {
+        walletAddress: WALLET,
+        chainId: 1,
+        nonce: state.session.nonce,
+        signature: "0xsignature",
+      },
+    });
+    const { token } = verified.json();
+
+    state.session.consumed = true;
+    const revoked = await app.inject({
+      method: "GET",
+      url: "/api/v1/auth/me",
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(revoked.statusCode).toBe(401);
+
+    state.session.consumed = false;
+    state.session.walletAddress = "0x0000000000000000000000000000000000000001";
+    const changed = await app.inject({
+      method: "GET",
+      url: "/api/v1/auth/me",
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(changed.statusCode).toBe(401);
   });
 
   it("logs out an authenticated session", async () => {
