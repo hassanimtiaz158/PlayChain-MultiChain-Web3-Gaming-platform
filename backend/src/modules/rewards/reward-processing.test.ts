@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { RewardService } from "./service.js";
+import {
+  DEFAULT_REWARD_RULES,
+  RewardRulesService,
+  selectBestRule,
+} from "./rules.js";
 
 const spies = vi.hoisted(() => ({
   sessionFindUnique: vi.fn(),
@@ -248,5 +253,245 @@ describe("Reward processing", () => {
     });
     expect(result.rule).toMatchObject({ rewardId: "2", amount: "8" });
     expect(result.reward).toMatchObject({ amount: "8" });
+  });
+
+  it("rejects reward processing on unsupported networks and missing sessions", async () => {
+    const service = new RewardService();
+
+    await expect(
+      service.process({ sessionId: "session-1", chainId: 10088 }),
+    ).rejects.toMatchObject({ code: "UNSUPPORTED_NETWORK" });
+
+    spies.sessionFindUnique.mockResolvedValueOnce(null);
+    await expect(
+      service.process({ sessionId: "missing", chainId: 1 }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("rejects missing, unsupported, invalid-hash and already-claimed rewards", async () => {
+    const service = new RewardService();
+
+    spies.walletFindFirst.mockResolvedValueOnce(null);
+    await expect(
+      service.claimByWallet("0xunknown", 1, "0xdef456"),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+
+    spies.rewardFindFirst.mockResolvedValueOnce(null);
+    await expect(
+      service.claimByWallet("0xabc", 1, "0xdef456"),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+
+    await expect(
+      service.claimByWallet("0xabc", 1, "not-a-hash"),
+    ).rejects.toMatchObject({ code: "TX_HASH_REQUIRED" });
+    expect(spies.verifyReceipt).not.toHaveBeenCalled();
+
+    spies.rewardFindUnique.mockResolvedValueOnce({
+      id: "reward-1",
+      userId: "user-1",
+      chainId: 1,
+      rewardId: "2",
+      amount: "5",
+      status: "claimed",
+      nonce: 123456,
+    });
+    await expect(service.claim("reward-1", "0xdef456")).rejects.toMatchObject({
+      code: "ALREADY_CLAIMED",
+    });
+
+    spies.rewardFindUnique.mockResolvedValueOnce({
+      id: "reward-unsupported",
+      userId: "user-1",
+      chainId: 10088,
+      rewardId: "1",
+      amount: "1",
+      status: "approved",
+      nonce: 123456,
+    });
+    await expect(
+      service.claim("reward-unsupported", "0xdef456"),
+    ).rejects.toMatchObject({ code: "UNSUPPORTED_NETWORK" });
+    expect(spies.verifyReceipt).not.toHaveBeenCalled();
+  });
+
+  it("verifies BSC reward claims and builds claim payloads", async () => {
+    const service = new RewardService();
+    const bscReward = {
+      id: "reward-bsc",
+      userId: "user-1",
+      chainId: 56,
+      rewardId: "3",
+      amount: "20",
+      status: "approved",
+      nonce: 654321,
+    };
+    spies.rewardFindFirst.mockResolvedValueOnce(bscReward);
+
+    const claim = await service.claimByWallet("0xabc", 56, "0xdef456");
+    expect(spies.verifyReceipt).toHaveBeenCalledWith(
+      "bsc",
+      "0xdef456",
+      expect.objectContaining({ expectedEvent: "Reward" }),
+    );
+    expect(
+      spies.tokenTransactionCreate.mock.calls.at(-1)?.[0].data,
+    ).toMatchObject({
+      chainId: 56,
+      type: "reward",
+      amount: "20",
+      status: "verified",
+    });
+    expect(claim).toMatchObject({
+      verified: true,
+      transactionHash: "0xdef456",
+    });
+
+    spies.rewardFindUnique.mockResolvedValueOnce({
+      ...bscReward,
+      status: "approved",
+      nonce: 777,
+    });
+    await expect(service.claimPayload("reward-bsc")).resolves.toMatchObject({
+      chainKey: "bsc",
+      chainId: 56,
+      player: "0xabc",
+      rewardId: 3,
+      nonce: 777,
+      amount: "20",
+    });
+
+    spies.rewardFindUnique.mockResolvedValueOnce({
+      ...bscReward,
+      status: "claimed",
+    });
+    await expect(service.claimPayload("reward-bsc")).rejects.toMatchObject({
+      code: "ALREADY_CLAIMED",
+    });
+
+    spies.rewardFindUnique.mockResolvedValueOnce(null);
+    await expect(service.claimPayload("missing")).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
+  });
+
+  it("calculates eligibility thresholds and respects disabled and custom rules", async () => {
+    const chainOneRules = DEFAULT_REWARD_RULES.filter(
+      (rule) => rule.chainId === 1,
+    );
+
+    expect(selectBestRule(chainOneRules, 99)).toBeNull();
+    expect(selectBestRule(chainOneRules, 100)).toMatchObject({
+      rewardId: "1",
+      amount: "1",
+    });
+    expect(selectBestRule(chainOneRules, 499)).toMatchObject({
+      rewardId: "1",
+    });
+    expect(selectBestRule(chainOneRules, 500)).toMatchObject({
+      rewardId: "2",
+      amount: "5",
+    });
+    expect(selectBestRule(chainOneRules, 2000)).toMatchObject({
+      rewardId: "3",
+      amount: "20",
+    });
+
+    const withoutSilver = chainOneRules.map((rule) =>
+      rule.rewardId === "2" ? { ...rule, enabled: false } : rule,
+    );
+    expect(selectBestRule(withoutSilver, 600)).toMatchObject({
+      rewardId: "1",
+    });
+
+    const customRules = [
+      ...chainOneRules,
+      {
+        chainId: 1,
+        rewardId: "4",
+        name: "Platinum",
+        minScore: 5000,
+        amount: "50",
+        enabled: true,
+      },
+    ];
+    expect(selectBestRule(customRules, 5000)).toMatchObject({
+      rewardId: "4",
+      amount: "50",
+    });
+
+    const rulesService = new RewardRulesService();
+    spies.ruleFindMany.mockResolvedValueOnce([
+      {
+        chainId: 1,
+        rewardId: "2",
+        name: "Silver+",
+        minScore: 500,
+        amount: "8",
+        enabled: true,
+      },
+      {
+        chainId: 1,
+        rewardId: "4",
+        name: "Platinum",
+        minScore: 5000,
+        amount: "50",
+        enabled: true,
+      },
+    ]);
+    const merged = await rulesService.list(1);
+    expect(merged).toHaveLength(4);
+    expect(merged.find((rule) => rule.rewardId === "2")).toEqual({
+      chainId: 1,
+      rewardId: "2",
+      name: "Silver+",
+      minScore: 500,
+      amount: "8",
+      enabled: true,
+    });
+    expect(merged.find((rule) => rule.rewardId === "4")).toMatchObject({
+      name: "Platinum",
+      amount: "50",
+    });
+
+    let unsupportedError: unknown;
+    try {
+      rulesService.upsert({
+        chainId: 10088,
+        rewardId: "1",
+        name: "Invalid",
+        minScore: 100,
+        amount: "1",
+        enabled: true,
+      });
+    } catch (error) {
+      unsupportedError = error;
+    }
+    expect(unsupportedError).toMatchObject({ code: "UNSUPPORTED_NETWORK" });
+
+    await rulesService.upsert({
+      chainId: 56,
+      rewardId: "2",
+      name: "Silver BSC",
+      minScore: 400,
+      amount: "6",
+      enabled: true,
+    });
+    expect(spies.ruleUpsert).toHaveBeenCalledWith({
+      where: { chainId_rewardId: { chainId: 56, rewardId: "2" } },
+      create: {
+        chainId: 56,
+        rewardId: "2",
+        name: "Silver BSC",
+        minScore: 400,
+        amount: "6",
+        enabled: true,
+      },
+      update: {
+        name: "Silver BSC",
+        minScore: 400,
+        amount: "6",
+        enabled: true,
+      },
+    });
   });
 });

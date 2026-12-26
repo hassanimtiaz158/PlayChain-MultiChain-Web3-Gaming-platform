@@ -232,6 +232,54 @@ describe("PlayChain backend modules", () => {
     expect(response.json()).toMatchObject({ error: "VALIDATION_ERROR" });
   });
 
+  it("validates request bodies and query parameters across API endpoints", async () => {
+    app = await buildApp();
+    const invalidRequests = [
+      ["POST", "/api/v1/auth/nonce", { walletAddress: "", chainId: 1 }],
+      ["POST", "/api/v1/game/sessions", { chainId: 1.5 }],
+      [
+        "POST",
+        "/api/v1/game/sessions/session-1/progress",
+        { level: -1, energy: 0 },
+      ],
+      [
+        "POST",
+        "/api/v1/game/events",
+        { gameSessionId: "session-1", eventType: "PlayerAction" },
+      ],
+      [
+        "POST",
+        "/api/v1/payments/submit",
+        {
+          walletAddress: WALLET,
+          chainId: 1,
+          kind: "invalid",
+          itemId: "basic",
+          txHash: "0xabc",
+          nonce: 0,
+        },
+      ],
+      ["GET", "/api/v1/users?page=0&limit=10", undefined],
+      ["GET", "/api/v1/users?page=1&limit=101", undefined],
+      ["GET", "/api/v1/leaderboard/not-a-number", undefined],
+      ["GET", "/api/v1/bridge/quote?route=ethereum-to-gatelayer", undefined],
+      ["POST", "/api/v1/rewards/process", { chainId: 1 }],
+      ["POST", "/api/v1/token/verify", { chain: "solana", txHash: "0xabc" }],
+    ] as const;
+
+    for (const [method, url, payload] of invalidRequests) {
+      const response = await app.inject({
+        method,
+        url,
+        ...(payload ? { payload } : {}),
+      });
+      expect(response.statusCode, `${method} ${url}: ${response.body}`).toBe(
+        400,
+      );
+      expect(response.json()).toMatchObject({ error: "VALIDATION_ERROR" });
+    }
+  });
+
   it("serves API documentation", async () => {
     app = await buildApp();
     const response = await app.inject({ method: "GET", url: "/docs/" });
@@ -406,6 +454,43 @@ describe("Authentication", () => {
 
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({ success: true });
+  });
+
+  it("refreshes an authenticated session token and denies unauthenticated refresh", async () => {
+    app = await buildApp();
+    const denied = await app.inject({
+      method: "POST",
+      url: "/api/v1/auth/refresh",
+    });
+    expect(denied.statusCode).toBe(401);
+
+    const verified = await app.inject({
+      method: "POST",
+      url: "/api/v1/auth/verify",
+      payload: {
+        walletAddress: WALLET,
+        chainId: 1,
+        nonce: state.session.nonce,
+        signature: "0xsignature",
+      },
+    });
+    const { token } = verified.json();
+
+    const refreshed = await app.inject({
+      method: "POST",
+      url: "/api/v1/auth/refresh",
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(refreshed.statusCode).toBe(200);
+    expect(refreshed.json()).toMatchObject({ token: expect.any(String) });
+
+    const me = await app.inject({
+      method: "GET",
+      url: "/api/v1/auth/me",
+      headers: { authorization: `Bearer ${refreshed.json().token}` },
+    });
+    expect(me.statusCode).toBe(200);
+    expect(me.json()).toMatchObject({ id: "user-1" });
   });
 });
 
