@@ -117,15 +117,18 @@ model GameSession {
 }
 
 model GameEvent {
-  id            String   @id @default(uuid())
+  id            String    @id @default(uuid())
   gameSessionId String
   chainId       Int
   eventType     String
-  eventKey      String?  @unique
+  eventKey      String?   @unique
   payload       String
-  validated     Boolean  @default(false)
-  suspicious    Boolean  @default(false)
-  createdAt     DateTime @default(now())
+  validated     Boolean   @default(false)
+  suspicious    Boolean   @default(false)
+  reviewed      Boolean   @default(false)
+  reviewedAt    DateTime?
+  reviewNote    String?
+  createdAt     DateTime  @default(now())
 
   gameSession   GameSession @relation(fields: [gameSessionId], references: [id], onDelete: Cascade)
   network       Network     @relation(fields: [chainId], references: [chainId])
@@ -472,10 +475,12 @@ model EventReconciliation {
 }
 
 model GameConfiguration {
-  id        String   @id @default(uuid())
-  key       String   @unique
-  value     String
-  updatedAt DateTime @updatedAt
+  id         String    @id @default(uuid())
+  key        String    @unique
+  value      String
+  approved   Boolean   @default(false)
+  approvedAt DateTime?
+  updatedAt  DateTime  @updatedAt
 }
 
 model AdminUser {

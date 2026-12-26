@@ -363,6 +363,10 @@ describe("Versioned REST API coverage", () => {
       "/api/v1/payments/catalog",
       "/api/v1/bridge/routes",
       "/api/v1/admin/users",
+      "/api/v1/admin/game/sessions",
+      "/api/v1/admin/game/scores",
+      "/api/v1/admin/game/suspicious",
+      "/api/v1/admin/game/configurations",
       "/api/v1/admin/economy",
       "/api/v1/indexing/sources",
       "/api/v1/indexing/events",
@@ -567,6 +571,75 @@ describe("Versioned REST API coverage", () => {
     });
     expect(statusUpdate.statusCode).toBe(404);
     expect(statusUpdate.json()).toMatchObject({ error: "NOT_FOUND" });
+  });
+
+  it("exposes admin game management and approved configuration controls", async () => {
+    app = await buildApp();
+
+    const sessions = await app.inject({
+      method: "GET",
+      url: "/api/v1/admin/game/sessions?chainId=1&page=1&limit=5",
+    });
+    expect(sessions.statusCode, sessions.body).toBe(200);
+    expect(sessions.json()).toMatchObject({
+      data: [],
+      meta: { page: 1, limit: 5, total: 0, totalPages: 0 },
+    });
+
+    const sessionDetail = await app.inject({
+      method: "GET",
+      url: "/api/v1/admin/game/sessions/missing-session",
+    });
+    expect(sessionDetail.statusCode).toBe(404);
+
+    const scores = await app.inject({
+      method: "GET",
+      url: "/api/v1/admin/game/scores?chainId=1&suspicious=false",
+    });
+    expect(scores.statusCode, scores.body).toBe(200);
+    expect(scores.json()).toEqual([]);
+
+    const suspicious = await app.inject({
+      method: "GET",
+      url: "/api/v1/admin/game/suspicious?reviewed=false",
+    });
+    expect(suspicious.statusCode, suspicious.body).toBe(200);
+    expect(suspicious.json()).toEqual([]);
+
+    const review = await app.inject({
+      method: "POST",
+      url: "/api/v1/admin/game/suspicious/missing-event/review",
+      payload: { note: "checked", adminAddress: "0xadmin" },
+    });
+    expect(review.statusCode).toBe(404);
+
+    const configs = await app.inject({
+      method: "GET",
+      url: "/api/v1/admin/game/configurations?approved=true",
+    });
+    expect(configs.statusCode, configs.body).toBe(200);
+    expect(configs.json()).toEqual([]);
+
+    const saved = await app.inject({
+      method: "PUT",
+      url: "/api/v1/admin/game/configurations/arena.maxPlayers",
+      payload: { value: "8", approved: true, adminAddress: "0xadmin" },
+    });
+    expect(saved.statusCode, saved.body).toBe(200);
+    expect(saved.json()).toMatchObject({ key: "arena.maxPlayers", value: "8" });
+
+    const missingConfig = await app.inject({
+      method: "GET",
+      url: "/api/v1/admin/game/configurations/missing-key",
+    });
+    expect(missingConfig.statusCode).toBe(404);
+
+    const approveMissing = await app.inject({
+      method: "POST",
+      url: "/api/v1/admin/game/configurations/missing-key/approve",
+      payload: { approved: true },
+    });
+    expect(approveMissing.statusCode).toBe(404);
   });
 
   it("verifies a transaction through the token API", async () => {
