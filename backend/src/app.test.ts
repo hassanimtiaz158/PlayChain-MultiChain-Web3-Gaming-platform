@@ -359,6 +359,8 @@ describe("Versioned REST API coverage", () => {
       "/api/v1/admin/economy",
       "/api/v1/indexing/sources",
       "/api/v1/indexing/events",
+      "/api/v1/indexing/checkpoints",
+      "/api/v1/indexing/retry-queue",
     ];
 
     for (const path of paths) {

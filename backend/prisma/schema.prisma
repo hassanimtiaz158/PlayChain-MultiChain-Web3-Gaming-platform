@@ -83,6 +83,9 @@ model Network {
   payments         GamePayment[]
   economyPrices    EconomyPrice[]
   rewardRules      RewardRule[]
+  indexerCheckpoints IndexerCheckpoint[]
+  indexerRetries   IndexerRetryQueue[]
+  reconciliations  EventReconciliation[]
   upgradeConfigs   UpgradeConfig[]
   boostConfigs     BoostConfig[]
   bridgeGeneral    BridgeTransaction[] @relation("BridgeGeneralChain")
@@ -393,20 +396,76 @@ model BridgeTransaction {
 }
 
 model ContractEvent {
-  id          String   @id @default(uuid())
-  chainId     Int
-  address     String?
-  blockNumber BigInt?
-  txHash      String
-  logIndex    Int
-  eventName   String
-  payload     String
-  createdAt   DateTime @default(now())
+  id            String   @id @default(uuid())
+  chainId       Int
+  address       String?
+  blockNumber   BigInt?
+  blockHash     String?
+  txHash        String
+  logIndex      Int
+  eventName     String
+  payload       String
+  confirmations Int      @default(0)
+  status        String   @default("confirmed")
+  verified      Boolean  @default(false)
+  createdAt     DateTime @default(now())
 
-  network     Network  @relation(fields: [chainId], references: [chainId])
+  network       Network  @relation(fields: [chainId], references: [chainId])
 
   @@unique([chainId, txHash, logIndex])
   @@index([chainId, address, eventName])
+  @@index([chainId, status])
+}
+
+model IndexerCheckpoint {
+  id        String   @id @default(uuid())
+  chainId   Int
+  sourceId  String
+  lastBlock BigInt   @default(0)
+  updatedAt DateTime @updatedAt
+
+  network   Network  @relation(fields: [chainId], references: [chainId])
+
+  @@unique([chainId, sourceId])
+}
+
+model IndexerRetryQueue {
+  id            String   @id @default(uuid())
+  chainId       Int
+  sourceId      String
+  eventName     String
+  txHash        String
+  logIndex      Int
+  attempts      Int      @default(0)
+  nextAttemptAt DateTime @default(now())
+  status        String   @default("PENDING")
+  lastError     String?
+  payload       String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  network       Network  @relation(fields: [chainId], references: [chainId])
+
+  @@unique([chainId, txHash, logIndex])
+  @@index([status, nextAttemptAt])
+}
+
+model EventReconciliation {
+  id        String   @id @default(uuid())
+  chainId   Int
+  sourceId  String
+  fromBlock BigInt
+  toBlock   BigInt
+  expected  Int
+  found     Int
+  missing   Int
+  status    String
+  details   String?
+  createdAt DateTime @default(now())
+
+  network   Network  @relation(fields: [chainId], references: [chainId])
+
+  @@index([chainId, sourceId, createdAt])
 }
 
 model GameConfiguration {
