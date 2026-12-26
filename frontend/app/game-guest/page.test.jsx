@@ -10,6 +10,7 @@ const state = vi.hoisted(() => ({
   sendMessage: vi.fn(),
   listeners: {},
   apiGet: vi.fn(),
+  isLoaded: true,
 }));
 
 vi.mock("react-unity-webgl", () => ({
@@ -17,6 +18,7 @@ vi.mock("react-unity-webgl", () => ({
     <div
       data-testid="unity"
       data-provider={String(Boolean(props.unityProvider))}
+      data-visible={props.style?.visibility}
     />
   ),
   useUnityContext: (config) => {
@@ -24,7 +26,7 @@ vi.mock("react-unity-webgl", () => ({
     return {
       unityProvider: {},
       sendMessage: state.sendMessage,
-      isLoaded: true,
+      isLoaded: state.isLoaded,
       addEventListener: (name, handler) => {
         state.listeners[name] = handler;
       },
@@ -52,6 +54,7 @@ describe("Unity WebGL guest game page (end-to-end integration)", () => {
   beforeEach(() => {
     state.sendMessage.mockClear();
     state.apiGet.mockReset().mockResolvedValue(BOOST);
+    state.isLoaded = true;
     for (const key of Object.keys(state.listeners)) delete state.listeners[key];
   });
 
@@ -62,6 +65,10 @@ describe("Unity WebGL guest game page (end-to-end integration)", () => {
 
     await waitFor(() =>
       expect(screen.getByTestId("unity")).toBeInTheDocument(),
+    );
+    expect(screen.getByTestId("unity")).toHaveAttribute(
+      "data-visible",
+      "visible",
     );
     expect(state.unityConfig).toMatchObject({
       loaderUrl: "/build/Build/build.loader.js",
@@ -85,6 +92,28 @@ describe("Unity WebGL guest game page (end-to-end integration)", () => {
     await waitFor(() => {
       expect(state.apiGet).toHaveBeenCalledWith("/game/boost/guest");
     });
+  });
+
+  it("shows a loading spinner while guest boost data is fetched", async () => {
+    state.apiGet.mockReturnValue(new Promise(() => {}));
+    const { container } = renderGuestGame();
+
+    expect(container.querySelector(".animate-spin")).toBeInTheDocument();
+    expect(screen.queryByTestId("unity")).not.toBeInTheDocument();
+  });
+
+  it("hides the Unity canvas and shows a loader until the build is ready", async () => {
+    state.isLoaded = false;
+    const { container } = renderGuestGame();
+
+    await waitFor(() =>
+      expect(screen.getByTestId("unity")).toBeInTheDocument(),
+    );
+    expect(screen.getByTestId("unity")).toHaveAttribute(
+      "data-visible",
+      "hidden",
+    );
+    expect(container.querySelector(".animate-spin")).toBeInTheDocument();
   });
 
   it("does not register game-event handlers in guest mode", async () => {

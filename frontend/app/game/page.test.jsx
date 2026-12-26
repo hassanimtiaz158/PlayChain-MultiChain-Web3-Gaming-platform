@@ -21,6 +21,7 @@ const state = vi.hoisted(() => ({
   listeners: {},
   apiGet: vi.fn(),
   apiPost: vi.fn(),
+  isLoaded: true,
 }));
 
 vi.mock("react-unity-webgl", () => ({
@@ -28,6 +29,7 @@ vi.mock("react-unity-webgl", () => ({
     <div
       data-testid="unity"
       data-provider={String(Boolean(props.unityProvider))}
+      data-visible={props.style?.visibility}
     />
   ),
   useUnityContext: (config) => {
@@ -35,7 +37,7 @@ vi.mock("react-unity-webgl", () => ({
     return {
       unityProvider: {},
       sendMessage: state.sendMessage,
-      isLoaded: true,
+      isLoaded: state.isLoaded,
       addEventListener: (name, handler) => {
         state.listeners[name] = handler;
       },
@@ -95,6 +97,7 @@ describe("Unity WebGL game page (end-to-end integration)", () => {
     state.sendMessage.mockClear();
     state.apiGet.mockReset().mockResolvedValue(BOOST);
     state.apiPost.mockReset().mockResolvedValue({ id: "session-1" });
+    state.isLoaded = true;
     for (const key of Object.keys(state.listeners)) delete state.listeners[key];
   });
 
@@ -106,6 +109,10 @@ describe("Unity WebGL game page (end-to-end integration)", () => {
 
     await waitFor(() =>
       expect(screen.getByTestId("unity")).toBeInTheDocument(),
+    );
+    expect(screen.getByTestId("unity")).toHaveAttribute(
+      "data-visible",
+      "visible",
     );
     expect(state.unityConfig).toMatchObject({
       loaderUrl: "/build/Build/build.loader.js",
@@ -185,6 +192,40 @@ describe("Unity WebGL game page (end-to-end integration)", () => {
       "/game/sessions/session-1/progress",
       { level: 3, energy: 12 },
     );
+  });
+
+  it("hides the Unity canvas and shows a loader until the build is ready", async () => {
+    state.isLoaded = false;
+    const { container } = renderGame();
+    fireEvent.click(screen.getByRole("button", { name: "Connect wallet" }));
+
+    await waitFor(() =>
+      expect(screen.getByTestId("unity")).toBeInTheDocument(),
+    );
+    expect(screen.getByTestId("unity")).toHaveAttribute(
+      "data-visible",
+      "hidden",
+    );
+    expect(container.querySelector(".animate-spin")).toBeInTheDocument();
+  });
+
+  it("displays and dismisses game session errors", async () => {
+    state.apiPost
+      .mockReset()
+      .mockRejectedValueOnce(new Error("API request failed: 500"));
+    renderGame();
+    fireEvent.click(screen.getByRole("button", { name: "Connect wallet" }));
+
+    await waitFor(() => expect(state.listeners.ReactPlayGame).toBeDefined());
+    await act(async () => {
+      await state.listeners.ReactPlayGame({ started: true });
+    });
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "API request failed: 500",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("submits verified token payments from ReactPayment events", async () => {
