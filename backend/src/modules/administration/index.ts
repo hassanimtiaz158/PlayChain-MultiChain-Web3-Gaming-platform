@@ -1,16 +1,31 @@
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
+import { env } from "../../config/env.js";
 import { paginationSchema } from "../../lib/pagination.js";
+import { TransactionHistoryService } from "../../blockchain/transaction-history.js";
 import { PAYMENT_KINDS } from "../payments/catalog.js";
+import { AdminApprovalService, APPROVAL_DECISIONS } from "./approvals.js";
 import { EconomyConfigService } from "./economy-config.js";
 import { GameManagementService } from "./game-management.js";
-import { AdministrationService } from "./service.js";
+import {
+  adminGuard,
+  adminPermissions,
+  AdminAuthService,
+  AdminSecurityService,
+  authenticateAdmin,
+  currentAdminActor,
+} from "./security.js";
+import { TransactionManagementService } from "./transactions.js";
 import { UserManagementService } from "./user-management.js";
 
-const service = new AdministrationService();
 const economy = new EconomyConfigService();
 const users = new UserManagementService();
 const games = new GameManagementService();
+const adminAuth = new AdminAuthService();
+const security = new AdminSecurityService();
+const approvals = new AdminApprovalService();
+const transactions = new TransactionManagementService();
+const transactionHistory = new TransactionHistoryService();
 
 const actorFields = {
   adminId: z.string().min(1).optional(),
@@ -120,7 +135,93 @@ const configurationApprovalSchema = z.object({
   approved: z.boolean(),
   ...actorFields,
 });
-const actorSchema = z.object(actorFields);
+
+const auditLogQuerySchema = z.object({
+  action: z.string().min(1).optional(),
+  adminId: z.string().min(1).optional(),
+  from: z.coerce.date().optional(),
+  to: z.coerce.date().optional(),
+});
+const adminSessionQuerySchema = z.object({
+  adminId: z.string().min(1).optional(),
+  active: booleanQuery.optional(),
+});
+const adminRoleSchema = z.object({
+  role: z.string().min(1),
+});
+
+const tokenTransactionQuerySchema = z.object({
+  chainId: z.coerce.number().int().optional(),
+  userId: z.string().min(1).optional(),
+  type: z.string().min(1).optional(),
+  status: z.string().min(1).optional(),
+  txHash: z.string().min(1).optional(),
+  from: z.coerce.date().optional(),
+  to: z.coerce.date().optional(),
+});
+const rewardQuerySchema = z.object({
+  chainId: z.coerce.number().int().optional(),
+  userId: z.string().min(1).optional(),
+  gameSessionId: z.string().min(1).optional(),
+  rewardId: z.string().min(1).optional(),
+  status: z.string().min(1).optional(),
+  txHash: z.string().min(1).optional(),
+  from: z.coerce.date().optional(),
+  to: z.coerce.date().optional(),
+});
+const purchaseQuerySchema = z.object({
+  chainId: z.coerce.number().int().optional(),
+  userId: z.string().min(1).optional(),
+  packageId: z.string().min(1).optional(),
+  status: z.string().min(1).optional(),
+  from: z.coerce.date().optional(),
+  to: z.coerce.date().optional(),
+});
+const bridgeQuerySchema = z.object({
+  chainId: z.coerce.number().int().optional(),
+  sourceChainId: z.coerce.number().int().optional(),
+  destinationChainId: z.coerce.number().int().optional(),
+  userId: z.string().min(1).optional(),
+  route: z.string().min(1).optional(),
+  status: z.string().min(1).optional(),
+  delayed: booleanQuery.optional(),
+  from: z.coerce.date().optional(),
+  to: z.coerce.date().optional(),
+});
+const failedQuerySchema = z.object({
+  chainId: z.coerce.number().int().optional(),
+  userId: z.string().min(1).optional(),
+  from: z.coerce.date().optional(),
+  to: z.coerce.date().optional(),
+  limit: z.coerce.number().int().positive().max(200).optional(),
+});
+const healthQuerySchema = z.object({
+  chainId: z.coerce.number().int().optional(),
+  userId: z.string().min(1).optional(),
+  from: z.coerce.date().optional(),
+  to: z.coerce.date().optional(),
+});
+const monitorSchema = z.object({
+  chainId: z.coerce.number().int().optional(),
+  limit: z.coerce.number().int().positive().max(500).optional(),
+  confirmations: z.coerce.number().int().nonnegative().optional(),
+});
+const approvalQuerySchema = z.object({
+  status: z.string().min(1).optional(),
+  operation: z.string().min(1).optional(),
+});
+const approvalCreateSchema = z.object({
+  operation: z.string().min(1).max(120),
+  payload: z.unknown().optional(),
+  requiredApprovals: z.number().int().min(2).max(10).optional(),
+});
+const approvalVoteSchema = z.object({
+  decision: z.enum(APPROVAL_DECISIONS),
+  note: z.string().max(1000).optional(),
+});
+const approvalExecuteSchema = z.object({
+  txHash: z.string().min(1),
+});
 
 function paginationFrom(query: { page?: unknown; limit?: unknown }) {
   return query.page !== undefined || query.limit !== undefined
@@ -129,128 +230,460 @@ function paginationFrom(query: { page?: unknown; limit?: unknown }) {
 }
 
 export const administrationModule: FastifyPluginAsync = async (app) => {
-  app.get("/users", async (request) => {
-    const query = usersQuerySchema.parse(request.query);
-    const raw = request.query as { page?: unknown; limit?: unknown };
-    const pagination =
-      raw.page !== undefined || raw.limit !== undefined
-        ? paginationSchema.parse(raw)
-        : undefined;
-    return users.list(query, pagination);
+  // Administrator authentication: challenge, verify, profile and logout.
+  app.post("/auth/nonce", async (request) => {
+    const body = z.object({ address: z.string().min(1) }).parse(request.body);
+    return adminAuth.createChallenge(body.address);
   });
 
-  app.get("/users/:id", async (request) => {
-    const { id } = request.params as { id: string };
-    return users.detail(id);
-  });
-
-  app.get("/users/:id/activity", async (request) => {
-    const { id } = request.params as { id: string };
-    const query = activityQuerySchema.parse(request.query);
-    return users.activity(id, query.chainId);
-  });
-
-  app.patch("/users/:id/status", async (request) => {
-    const { id } = request.params as { id: string };
-    const body = userStatusSchema.parse(request.body);
-    return users.updateStatus(id, body.status, body);
-  });
-
-  app.get("/game/sessions", async (request) => {
-    const query = sessionQuerySchema.parse(request.query);
-    return games.listSessions(
-      query,
-      paginationFrom(request.query as { page?: unknown; limit?: unknown }),
+  app.post("/auth/verify", async (request) => {
+    const body = z
+      .object({
+        address: z.string().min(1),
+        nonce: z.string().min(1),
+        signature: z.string().min(1),
+      })
+      .parse(request.body);
+    const { admin, session } = await adminAuth.verify(body);
+    const token = app.jwt.sign(
+      {
+        type: "admin",
+        adminId: admin.id,
+        address: admin.address,
+        role: admin.role,
+        sessionId: session.id,
+      },
+      { expiresIn: env.ADMIN_SESSION_TTL_SECONDS },
     );
+    return {
+      token,
+      admin: {
+        id: admin.id,
+        address: admin.address,
+        role: admin.role,
+        lastLoginAt: admin.lastLoginAt,
+      },
+      expiresAt: session.expiresAt,
+    };
   });
 
-  app.get("/game/sessions/:id", async (request) => {
-    const { id } = request.params as { id: string };
-    return games.sessionDetail(id);
+  app.get("/auth/me", { preHandler: authenticateAdmin }, async (request) => {
+    const context = request.adminContext!;
+    return {
+      ...(await adminAuth.me(context.admin.id)),
+      sessionId: context.sessionId,
+      permissions: adminPermissions(context.admin.role),
+    };
   });
 
-  app.get("/game/scores", async (request) => {
-    const query = scoreQuerySchema.parse(request.query);
-    return games.listScores(
-      query,
-      paginationFrom(request.query as { page?: unknown; limit?: unknown }),
-    );
-  });
+  app.post(
+    "/auth/logout",
+    { preHandler: authenticateAdmin },
+    async (request) => {
+      const context = request.adminContext!;
+      return adminAuth.logout(context.admin.id, context.sessionId);
+    },
+  );
 
-  app.get("/game/suspicious", async (request) => {
-    const query = suspiciousQuerySchema.parse(request.query);
-    return games.listSuspicious(
-      query,
-      paginationFrom(request.query as { page?: unknown; limit?: unknown }),
-    );
-  });
+  // Role and session administration.
+  app.get(
+    "/security/admins",
+    { preHandler: adminGuard("admin.read") },
+    async () => security.listAdmins(),
+  );
 
-  app.post("/game/suspicious/:id/review", async (request) => {
-    const { id } = request.params as { id: string };
-    const body = reviewSchema.parse(request.body ?? {});
-    return games.reviewSuspicious(id, { note: body.note }, body);
-  });
+  app.patch(
+    "/security/admins/:id/role",
+    { preHandler: adminGuard("admins.manage") },
+    async (request) => {
+      const { id } = request.params as { id: string };
+      const body = adminRoleSchema.parse(request.body);
+      return security.updateRole(id, body.role, currentAdminActor(request));
+    },
+  );
 
-  app.get("/game/configurations", async (request) => {
-    const query = configurationQuerySchema.parse(request.query);
-    return games.listConfigurations(query);
-  });
+  app.get(
+    "/security/sessions",
+    { preHandler: adminGuard("admins.manage") },
+    async (request) => {
+      const query = adminSessionQuerySchema.parse(request.query);
+      return security.listSessions(
+        query,
+        paginationFrom(request.query as { page?: unknown; limit?: unknown }),
+      );
+    },
+  );
 
-  app.get("/game/configurations/:key", async (request) => {
-    const { key } = request.params as { key: string };
-    return games.getConfiguration(key);
-  });
+  app.post(
+    "/security/sessions/:id/revoke",
+    { preHandler: adminGuard("admins.manage") },
+    async (request) => {
+      const { id } = request.params as { id: string };
+      return security.revokeSession(id, currentAdminActor(request));
+    },
+  );
 
-  app.put("/game/configurations/:key", async (request) => {
-    const { key } = request.params as { key: string };
-    const body = configurationSchema.parse(request.body);
-    return games.upsertConfiguration({ ...body, key }, body);
-  });
+  // Multisignature approvals for sensitive on-chain administrative operations.
+  app.get(
+    "/approvals",
+    { preHandler: adminGuard("approvals.read") },
+    async (request) => {
+      const query = approvalQuerySchema.parse(request.query);
+      return approvals.listRequests(
+        query,
+        paginationFrom(request.query as { page?: unknown; limit?: unknown }),
+      );
+    },
+  );
 
-  app.post("/game/configurations/:key/approve", async (request) => {
-    const { key } = request.params as { key: string };
-    const body = configurationApprovalSchema.parse(request.body);
-    return games.setConfigurationApproval(key, body.approved, body);
-  });
+  app.get(
+    "/approvals/:id",
+    { preHandler: adminGuard("approvals.read") },
+    async (request) => {
+      const { id } = request.params as { id: string };
+      return approvals.findRequest(id);
+    },
+  );
 
-  app.delete("/game/configurations/:key", async (request) => {
-    const { key } = request.params as { key: string };
-    const body = actorSchema.parse(request.body ?? {});
-    return games.deleteConfiguration(key, body);
-  });
+  app.post(
+    "/approvals",
+    { preHandler: adminGuard("approvals.create") },
+    async (request) => {
+      const body = approvalCreateSchema.parse(request.body);
+      return approvals.createRequest(
+        {
+          operation: body.operation,
+          payload: body.payload ?? {},
+          requiredApprovals: body.requiredApprovals,
+        },
+        currentAdminActor(request),
+      );
+    },
+  );
 
-  app.get("/transactions", async () => service.transactions());
-  app.get("/audit-logs", async (request) => {
-    const query = z
-      .object({ action: z.string().min(1).optional() })
-      .parse(request.query);
-    return economy.listAuditLogs(query.action);
-  });
+  app.post(
+    "/approvals/:id/votes",
+    { preHandler: adminGuard("approvals.approve") },
+    async (request) => {
+      const { id } = request.params as { id: string };
+      const body = approvalVoteSchema.parse(request.body);
+      return approvals.vote(id, body, currentAdminActor(request));
+    },
+  );
 
-  app.get("/economy", async (request) => {
-    const query = z
-      .object({ chainId: z.coerce.number().int().optional() })
-      .parse(request.query);
-    return economy.snapshot(query.chainId);
-  });
+  app.post(
+    "/approvals/:id/execute",
+    { preHandler: adminGuard("approvals.execute") },
+    async (request) => {
+      const { id } = request.params as { id: string };
+      const body = approvalExecuteSchema.parse(request.body);
+      return approvals.executeRequest(id, body, currentAdminActor(request));
+    },
+  );
 
-  app.put("/economy/prices", async (request) => {
-    const body = priceSchema.parse(request.body);
-    return economy.updatePrice(body, body);
-  });
+  // User management.
+  app.get(
+    "/users",
+    { preHandler: adminGuard("users.read") },
+    async (request) => {
+      const query = usersQuerySchema.parse(request.query);
+      const raw = request.query as { page?: unknown; limit?: unknown };
+      const pagination =
+        raw.page !== undefined || raw.limit !== undefined
+          ? paginationSchema.parse(raw)
+          : undefined;
+      return users.list(query, pagination);
+    },
+  );
 
-  app.put("/economy/reward-rules", async (request) => {
-    const body = rewardRuleSchema.parse(request.body);
-    return economy.updateRewardRule(body, body);
-  });
+  app.get(
+    "/users/:id",
+    { preHandler: adminGuard("users.read") },
+    async (request) => {
+      const { id } = request.params as { id: string };
+      return users.detail(id);
+    },
+  );
 
-  app.put("/economy/upgrades", async (request) => {
-    const body = upgradeSchema.parse(request.body);
-    return economy.updateUpgradeConfig(body, body);
-  });
+  app.get(
+    "/users/:id/activity",
+    { preHandler: adminGuard("users.read") },
+    async (request) => {
+      const { id } = request.params as { id: string };
+      const query = activityQuerySchema.parse(request.query);
+      return users.activity(id, query.chainId);
+    },
+  );
 
-  app.put("/economy/boosts", async (request) => {
-    const body = boostSchema.parse(request.body);
-    return economy.updateBoostConfig(body, body);
-  });
+  app.patch(
+    "/users/:id/status",
+    { preHandler: adminGuard("users.write") },
+    async (request) => {
+      const { id } = request.params as { id: string };
+      const body = userStatusSchema.parse(request.body);
+      return users.updateStatus(id, body.status, currentAdminActor(request));
+    },
+  );
+
+  // Game management.
+  app.get(
+    "/game/sessions",
+    { preHandler: adminGuard("game.read") },
+    async (request) => {
+      const query = sessionQuerySchema.parse(request.query);
+      return games.listSessions(
+        query,
+        paginationFrom(request.query as { page?: unknown; limit?: unknown }),
+      );
+    },
+  );
+
+  app.get(
+    "/game/sessions/:id",
+    { preHandler: adminGuard("game.read") },
+    async (request) => {
+      const { id } = request.params as { id: string };
+      return games.sessionDetail(id);
+    },
+  );
+
+  app.get(
+    "/game/scores",
+    { preHandler: adminGuard("game.read") },
+    async (request) => {
+      const query = scoreQuerySchema.parse(request.query);
+      return games.listScores(
+        query,
+        paginationFrom(request.query as { page?: unknown; limit?: unknown }),
+      );
+    },
+  );
+
+  app.get(
+    "/game/suspicious",
+    { preHandler: adminGuard("game.read") },
+    async (request) => {
+      const query = suspiciousQuerySchema.parse(request.query);
+      return games.listSuspicious(
+        query,
+        paginationFrom(request.query as { page?: unknown; limit?: unknown }),
+      );
+    },
+  );
+
+  app.post(
+    "/game/suspicious/:id/review",
+    { preHandler: adminGuard("game.write") },
+    async (request) => {
+      const { id } = request.params as { id: string };
+      const body = reviewSchema.parse(request.body ?? {});
+      return games.reviewSuspicious(
+        id,
+        { note: body.note },
+        currentAdminActor(request),
+      );
+    },
+  );
+
+  app.get(
+    "/game/configurations",
+    { preHandler: adminGuard("game.read") },
+    async (request) => {
+      const query = configurationQuerySchema.parse(request.query);
+      return games.listConfigurations(query);
+    },
+  );
+
+  app.get(
+    "/game/configurations/:key",
+    { preHandler: adminGuard("game.read") },
+    async (request) => {
+      const { key } = request.params as { key: string };
+      return games.getConfiguration(key);
+    },
+  );
+
+  app.put(
+    "/game/configurations/:key",
+    { preHandler: adminGuard("game.write") },
+    async (request) => {
+      const { key } = request.params as { key: string };
+      const body = configurationSchema.parse(request.body);
+      return games.upsertConfiguration(
+        { key, value: body.value, approved: body.approved },
+        currentAdminActor(request),
+      );
+    },
+  );
+
+  app.post(
+    "/game/configurations/:key/approve",
+    { preHandler: adminGuard("game.write") },
+    async (request) => {
+      const { key } = request.params as { key: string };
+      const body = configurationApprovalSchema.parse(request.body);
+      return games.setConfigurationApproval(
+        key,
+        body.approved,
+        currentAdminActor(request),
+      );
+    },
+  );
+
+  app.delete(
+    "/game/configurations/:key",
+    { preHandler: adminGuard("game.write") },
+    async (request) => {
+      const { key } = request.params as { key: string };
+      return games.deleteConfiguration(key, currentAdminActor(request));
+    },
+  );
+
+  // Transaction management and monitoring.
+  app.get(
+    "/transactions",
+    { preHandler: adminGuard("transactions.read") },
+    async (request) => {
+      const query = tokenTransactionQuerySchema.parse(request.query);
+      return transactions.listTokenTransactions(
+        query,
+        paginationFrom(request.query as { page?: unknown; limit?: unknown }),
+      );
+    },
+  );
+
+  app.get(
+    "/transactions/token",
+    { preHandler: adminGuard("transactions.read") },
+    async (request) => {
+      const query = tokenTransactionQuerySchema.parse(request.query);
+      return transactions.listTokenTransactions(
+        query,
+        paginationFrom(request.query as { page?: unknown; limit?: unknown }),
+      );
+    },
+  );
+
+  app.get(
+    "/transactions/rewards",
+    { preHandler: adminGuard("transactions.read") },
+    async (request) => {
+      const query = rewardQuerySchema.parse(request.query);
+      return transactions.listRewards(
+        query,
+        paginationFrom(request.query as { page?: unknown; limit?: unknown }),
+      );
+    },
+  );
+
+  app.get(
+    "/transactions/purchases",
+    { preHandler: adminGuard("transactions.read") },
+    async (request) => {
+      const query = purchaseQuerySchema.parse(request.query);
+      return transactions.listPurchases(
+        query,
+        paginationFrom(request.query as { page?: unknown; limit?: unknown }),
+      );
+    },
+  );
+
+  app.get(
+    "/transactions/bridge",
+    { preHandler: adminGuard("transactions.read") },
+    async (request) => {
+      const query = bridgeQuerySchema.parse(request.query);
+      return transactions.listBridgeTransactions(
+        query,
+        paginationFrom(request.query as { page?: unknown; limit?: unknown }),
+      );
+    },
+  );
+
+  app.get(
+    "/transactions/failed",
+    { preHandler: adminGuard("transactions.read") },
+    async (request) => {
+      const query = failedQuerySchema.parse(request.query);
+      return transactions.monitorFailedTransactions(query);
+    },
+  );
+
+  app.get(
+    "/transactions/health",
+    { preHandler: adminGuard("transactions.read") },
+    async (request) => {
+      const query = healthQuerySchema.parse(request.query);
+      return transactions.health(query);
+    },
+  );
+
+  app.post(
+    "/transactions/monitor",
+    { preHandler: adminGuard("transactions.monitor") },
+    async (request) => {
+      const body = monitorSchema.parse(request.body ?? {});
+      return transactionHistory.monitorPending(body);
+    },
+  );
+
+  // Audit logs and economy configuration.
+  app.get(
+    "/audit-logs",
+    { preHandler: adminGuard("audit.read") },
+    async (request) => {
+      const query = auditLogQuerySchema.parse(request.query);
+      return security.listAuditLogs(
+        query,
+        paginationFrom(request.query as { page?: unknown; limit?: unknown }),
+      );
+    },
+  );
+
+  app.get(
+    "/economy",
+    { preHandler: adminGuard("economy.read") },
+    async (request) => {
+      const query = z
+        .object({ chainId: z.coerce.number().int().optional() })
+        .parse(request.query);
+      return economy.snapshot(query.chainId);
+    },
+  );
+
+  app.put(
+    "/economy/prices",
+    { preHandler: adminGuard("economy.write") },
+    async (request) => {
+      const body = priceSchema.parse(request.body);
+      return economy.updatePrice(body, currentAdminActor(request));
+    },
+  );
+
+  app.put(
+    "/economy/reward-rules",
+    { preHandler: adminGuard("economy.write") },
+    async (request) => {
+      const body = rewardRuleSchema.parse(request.body);
+      return economy.updateRewardRule(body, currentAdminActor(request));
+    },
+  );
+
+  app.put(
+    "/economy/upgrades",
+    { preHandler: adminGuard("economy.write") },
+    async (request) => {
+      const body = upgradeSchema.parse(request.body);
+      return economy.updateUpgradeConfig(body, currentAdminActor(request));
+    },
+  );
+
+  app.put(
+    "/economy/boosts",
+    { preHandler: adminGuard("economy.write") },
+    async (request) => {
+      const body = boostSchema.parse(request.body);
+      return economy.updateBoostConfig(body, currentAdminActor(request));
+    },
+  );
 };

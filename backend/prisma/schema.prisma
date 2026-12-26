@@ -484,12 +484,18 @@ model GameConfiguration {
 }
 
 model AdminUser {
-  id        String   @id @default(uuid())
-  address   String   @unique
-  role      String   @default("admin")
-  createdAt DateTime @default(now())
+  id                  String                  @id @default(uuid())
+  address             String                  @unique
+  role                String                  @default("admin")
+  lastLoginAt         DateTime?
+  createdAt           DateTime                @default(now())
 
-  auditLogs AdminAuditLog[]
+  auditLogs           AdminAuditLog[]
+  authChallenges      AdminAuthChallenge[]
+  authSessions        AdminAuthSession[]
+  approvalRequests    AdminApprovalRequest[]  @relation("AdminApprovalCreatedBy")
+  executedRequests    AdminApprovalRequest[]  @relation("AdminApprovalExecutedBy")
+  approvalVotes       AdminApprovalVote[]
 }
 
 model AdminAuditLog {
@@ -501,6 +507,66 @@ model AdminAuditLog {
 
   admin     AdminUser @relation(fields: [adminId], references: [id], onDelete: Cascade)
 
+  @@index([adminId])
+}
+
+model AdminAuthChallenge {
+  id        String   @id @default(uuid())
+  adminId   String
+  nonce     String   @unique
+  expiresAt DateTime
+  consumed  Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  admin     AdminUser @relation(fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@index([adminId])
+}
+
+model AdminAuthSession {
+  id        String    @id @default(uuid())
+  adminId   String
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  admin     AdminUser @relation(fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@index([adminId, expiresAt])
+}
+
+model AdminApprovalRequest {
+  id                String             @id @default(uuid())
+  operation         String
+  payload           String
+  requiredApprovals Int                @default(2)
+  status            String             @default("PENDING")
+  createdById       String
+  executedById      String?
+  executionTxHash   String?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  executedAt        DateTime?
+
+  createdBy         AdminUser          @relation("AdminApprovalCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  executedBy        AdminUser?         @relation("AdminApprovalExecutedBy", fields: [executedById], references: [id], onDelete: SetNull)
+  approvals         AdminApprovalVote[]
+
+  @@index([status, operation])
+}
+
+model AdminApprovalVote {
+  id        String               @id @default(uuid())
+  requestId String
+  adminId   String
+  decision  String               @default("APPROVED")
+  note      String?
+  createdAt DateTime             @default(now())
+
+  request   AdminApprovalRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  admin     AdminUser            @relation(fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@unique([requestId, adminId])
   @@index([adminId])
 }
 

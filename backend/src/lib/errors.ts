@@ -21,6 +21,12 @@ export class UnauthorizedError extends AppError {
   }
 }
 
+export class ForbiddenError extends AppError {
+  constructor(message = "Forbidden") {
+    super(403, "FORBIDDEN", message);
+  }
+}
+
 export class NotImplementedError extends AppError {
   constructor(resource: string) {
     super(501, "NOT_IMPLEMENTED", `${resource} is not implemented yet`);

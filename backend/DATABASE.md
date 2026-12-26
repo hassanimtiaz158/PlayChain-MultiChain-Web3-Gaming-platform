@@ -43,6 +43,7 @@ Migrations:
 - `20261225030000_event_reliability` — verification status, checkpoints, retry queue and reconciliation
 - `20261225040000_transaction_history` — chain-specific indexed transaction history with user and game operation links
 - `20261225050000_admin_game_management` — suspicious event review fields and approved game configuration state
+- `20261225060000_admin_security` — admin authentication challenges/sessions, last login and multisignature approval requests/votes
 
 Relationship reference: `RELATIONSHIPS.md`
 

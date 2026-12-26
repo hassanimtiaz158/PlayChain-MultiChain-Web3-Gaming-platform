@@ -19,6 +19,8 @@ const envSchema = z.object({
   SESSION_SECRET: z.string().min(1).default("dev-only-session-secret"),
   AUTH_NONCE_TTL_SECONDS: z.coerce.number().int().positive().default(300),
   AUTH_SESSION_TTL_SECONDS: z.coerce.number().int().positive().default(3600),
+  ADMIN_NONCE_TTL_SECONDS: z.coerce.number().int().positive().default(300),
+  ADMIN_SESSION_TTL_SECONDS: z.coerce.number().int().positive().default(1800),
 
   REDIS_URL: z.string().default("redis://localhost:6379"),
   CORS_ORIGIN: z.string().default("http://localhost:3000"),
