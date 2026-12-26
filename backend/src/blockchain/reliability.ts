@@ -1,10 +1,15 @@
 import type { Log } from "viem";
+import { env } from "../config/env.js";
 import { prisma } from "../lib/prisma.js";
 import type { ChainKey } from "./config.js";
 import { getPublicClient } from "./client.js";
 import { getContractEvents } from "./events.js";
 import { verifyContractEvent } from "./event-verification.js";
 import { getIndexingSources, type IndexingSource } from "./indexing-sources.js";
+import {
+  statusFromVerification,
+  TransactionHistoryService,
+} from "./transaction-history.js";
 
 const MAX_ATTEMPTS = 5;
 
@@ -33,6 +38,8 @@ export type ProcessLogsOptions = {
 };
 
 export class EventProcessingService {
+  private readonly history = new TransactionHistoryService();
+
   async getCheckpoint(chainId: number, sourceId: string): Promise<bigint> {
     const checkpoint = await prisma.indexerCheckpoint.findUnique({
       where: { chainId_sourceId: { chainId, sourceId } },
@@ -177,6 +184,17 @@ export class EventProcessingService {
         update: {},
       });
 
+      await this.history.recordFromLog({
+        source,
+        eventName,
+        log,
+        args: verification.args ?? {},
+        verified: verification.verified,
+        reasons: verification.reasons,
+        confirmations:
+          verification.confirmations ?? (verification.verified ? 1 : 0),
+      });
+
       if (verification.verified) {
         summary.verified += 1;
       } else {
@@ -237,6 +255,7 @@ export class EventProcessingService {
           where: { id: event.id },
           data: { status: "reorged", verified: false },
         });
+        await this.history.markReorged(chainId, event.txHash, event.logIndex);
         await this.enqueueRetry({
           chainId,
           sourceId,
@@ -375,6 +394,8 @@ export class EventProcessingService {
       let verified = false;
       let reason = "Log no longer present in transaction receipt";
       let log: Log | undefined;
+      let verification: Awaited<ReturnType<typeof verifyContractEvent>> | null =
+        null;
       try {
         const receipt = await getPublicClient(chainKey).getTransactionReceipt({
           hash: item.txHash as `0x${string}`,
@@ -392,6 +413,7 @@ export class EventProcessingService {
             eventName: item.eventName,
             log,
           });
+          verification = result;
           verified = result.verified;
           reason = result.reasons.join("; ");
         }
@@ -423,6 +445,15 @@ export class EventProcessingService {
           },
           update: { status: "confirmed", verified: true },
         });
+        await this.history.recordFromLog({
+          source,
+          eventName: item.eventName,
+          log,
+          args: verification?.args ?? {},
+          verified: true,
+          reasons: [],
+          confirmations: verification?.confirmations ?? 1,
+        });
         await prisma.indexerRetryQueue.update({
           where: { id: item.id },
           data: { status: "COMPLETED", lastError: null },
@@ -442,10 +473,108 @@ export class EventProcessingService {
           lastError: reason,
         },
       });
-      if (dead) summary.deadLettered += 1;
-      else summary.requeued += 1;
+      if (dead) {
+        const status = statusFromVerification({
+          verified: false,
+          reasons: [reason],
+        });
+        await this.history.markStatus(
+          item.chainId,
+          item.txHash,
+          item.logIndex,
+          status,
+        );
+        summary.deadLettered += 1;
+      } else summary.requeued += 1;
     }
     return summary;
+  }
+
+  /** Runs reconciliation across configured sources using checkpoints and confirmation depth. */
+  async runReconciliationJob(
+    options: {
+      chainId?: number;
+      sourceId?: string;
+      fromBlock?: bigint;
+      toBlock?: bigint;
+      windowBlocks?: number;
+      confirmations?: number;
+    } = {},
+  ) {
+    const sources = getIndexingSources({ chainId: options.chainId }).filter(
+      (source) => !options.sourceId || source.id === options.sourceId,
+    );
+    const confirmationDepth =
+      options.confirmations ?? env.TRANSACTION_CONFIRMATIONS ?? 12;
+    const window = BigInt(options.windowBlocks ?? 500);
+    const results: Array<Record<string, unknown>> = [];
+
+    for (const source of sources) {
+      try {
+        let toBlock = options.toBlock;
+        if (toBlock == null) {
+          const chainKey = chainKeyFor(source.chainId);
+          if (!chainKey) throw new Error(`Unknown chain ID: ${source.chainId}`);
+          const latest = await getPublicClient(chainKey).getBlockNumber();
+          const safe = latest - BigInt(confirmationDepth);
+          toBlock = safe > 0n ? safe : 0n;
+        }
+        let fromBlock = options.fromBlock;
+        if (fromBlock == null) {
+          const checkpoint = await this.getCheckpoint(
+            source.chainId,
+            source.id,
+          );
+          if (checkpoint > 0n) {
+            fromBlock = checkpoint + 1n;
+          } else {
+            fromBlock = toBlock > window ? toBlock - window + 1n : 0n;
+          }
+        }
+        if (fromBlock > toBlock) {
+          results.push({
+            sourceId: source.id,
+            chainId: source.chainId,
+            fromBlock,
+            toBlock,
+            status: "UP_TO_DATE",
+          });
+          continue;
+        }
+        const report = await this.reconcile(
+          source.chainId,
+          source.id,
+          fromBlock,
+          toBlock,
+        );
+        results.push({
+          sourceId: source.id,
+          chainId: source.chainId,
+          fromBlock,
+          toBlock,
+          expected: report.expected,
+          found: report.found,
+          missing: report.missing,
+          status: report.status,
+        });
+      } catch (error) {
+        results.push({
+          sourceId: source.id,
+          chainId: source.chainId,
+          error:
+            error instanceof Error ? error.message : "Reconciliation failed",
+        });
+      }
+    }
+
+    return {
+      sources: sources.length,
+      reconciled: results.filter(
+        (result) =>
+          result.status === "MATCHED" || result.status === "RECONCILED",
+      ).length,
+      results,
+    };
   }
 
   async listCheckpoints() {

@@ -41,6 +41,7 @@ Migrations:
 - `20261225010000_upgrades_boosts` — configurable upgrade catalogs and boost rules
 - `20261225020000_contract_event_source` — contract address and block number on indexed events
 - `20261225030000_event_reliability` — verification status, checkpoints, retry queue and reconciliation
+- `20261225040000_transaction_history` — chain-specific indexed transaction history with user and game operation links
 
 Relationship reference: `RELATIONSHIPS.md`
 

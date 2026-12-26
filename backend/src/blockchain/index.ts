@@ -7,4 +7,5 @@ export * from "./indexer.js";
 export * from "./indexing-sources.js";
 export * from "./event-verification.js";
 export * from "./reliability.js";
+export * from "./transaction-history.js";
 export * from "./bridge-config.js";

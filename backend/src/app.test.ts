@@ -41,6 +41,7 @@ vi.mock("./lib/prisma.js", () => {
         Promise.resolve({ id: "mock-id", ...data }),
       ),
     deleteMany: vi.fn().mockResolvedValue({ count: 1 }),
+    count: vi.fn().mockResolvedValue(0),
     upsert: vi
       .fn()
       .mockImplementation(({ create }) =>
@@ -342,6 +343,8 @@ describe("Versioned REST API coverage", () => {
       "/api/v1/leaderboard/",
       "/api/v1/token/",
       "/api/v1/transactions",
+      "/api/v1/transactions/history",
+      "/api/v1/history",
       "/api/v1/token/wallet-balance?wallet=0x123&chainId=1",
       "/api/v1/bridge/quote?route=ethereum-to-gatelayer&amount=1",
       "/api/v1/config/upgrades",
@@ -361,6 +364,7 @@ describe("Versioned REST API coverage", () => {
       "/api/v1/indexing/events",
       "/api/v1/indexing/checkpoints",
       "/api/v1/indexing/retry-queue",
+      "/api/v1/indexing/reconciliations",
     ];
 
     for (const path of paths) {

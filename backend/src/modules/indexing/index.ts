@@ -62,6 +62,13 @@ export const indexingModule: FastifyPluginAsync = async (app) => {
     return reliability.listRetryQueue(query.status);
   });
 
+  app.get("/reconciliations", async (request) => {
+    const query = z
+      .object({ chainId: z.coerce.number().int().optional() })
+      .parse(request.query);
+    return reliability.listReconciliations(query.chainId);
+  });
+
   app.post("/retry-queue/drain", async (request) => {
     const body = drainSchema.parse(request.body ?? {});
     return reliability.drainRetryQueue(body);
@@ -123,5 +130,19 @@ export const indexingModule: FastifyPluginAsync = async (app) => {
       body.fromBlock,
       body.toBlock,
     );
+  });
+
+  app.post("/reconcile-jobs", async (request) => {
+    const body = z
+      .object({
+        chainId: z.coerce.number().int().optional(),
+        sourceId: z.string().min(1).optional(),
+        fromBlock: z.coerce.bigint().optional(),
+        toBlock: z.coerce.bigint().optional(),
+        windowBlocks: z.coerce.number().int().positive().optional(),
+        confirmations: z.coerce.number().int().nonnegative().optional(),
+      })
+      .parse(request.body ?? {});
+    return reliability.runReconciliationJob(body);
   });
 };

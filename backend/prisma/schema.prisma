@@ -26,6 +26,7 @@ model User {
   boosts           PlayerBoost[]
   payments         GamePayment[]
   bridgeTransactions BridgeTransaction[]
+  transactionHistory TransactionHistory[]
 }
 
 model Wallet {
@@ -92,6 +93,7 @@ model Network {
   bridgeSources    BridgeTransaction[] @relation("BridgeSourceChain")
   bridgeDestinations BridgeTransaction[] @relation("BridgeDestinationChain")
   contractEvents   ContractEvent[]
+  transactionHistory TransactionHistory[]
 }
 
 model GameSession {
@@ -109,6 +111,7 @@ model GameSession {
   events    GameEvent[]
   scores    PlayerScore[]
   rewards   RewardRecord[]
+  transactionHistory TransactionHistory[]
 
   @@index([userId, chainId])
 }
@@ -494,4 +497,38 @@ model AdminAuditLog {
   admin     AdminUser @relation(fields: [adminId], references: [id], onDelete: Cascade)
 
   @@index([adminId])
+}
+
+model TransactionHistory {
+  id              String   @id @default(uuid())
+  chainId         Int
+  txHash          String
+  logIndex        Int
+  walletAddress   String?
+  contractAddress String
+  type            String
+  amount          String?
+  status          String   @default("pending")
+  blockNumber     BigInt?
+  blockHash       String?
+  confirmations   Int      @default(0)
+  eventName       String?
+  userId          String?
+  gameSessionId   String?
+  gameOperation   String?
+  metadata        String?
+  occurredAt      DateTime @default(now())
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user            User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  network         Network      @relation(fields: [chainId], references: [chainId])
+  gameSession     GameSession? @relation(fields: [gameSessionId], references: [id], onDelete: SetNull)
+
+  @@unique([chainId, txHash, logIndex])
+  @@index([userId, chainId, occurredAt])
+  @@index([walletAddress, chainId])
+  @@index([chainId, status])
+  @@index([gameSessionId])
+  @@index([type, status])
 }

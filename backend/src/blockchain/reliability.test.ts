@@ -17,6 +17,9 @@ const spies = vi.hoisted(() => ({
   retryUpdate: vi.fn(),
   reconciliationCreate: vi.fn(),
   reconciliationFindMany: vi.fn(),
+  historyUpsert: vi.fn(),
+  historyUpdateMany: vi.fn(),
+  walletFindFirst: vi.fn(),
   verifyContractEvent: vi.fn(),
   getContractEvents: vi.fn(),
   getBlock: vi.fn(),
@@ -63,6 +66,13 @@ vi.mock("../lib/prisma.js", () => ({
     eventReconciliation: {
       create: spies.reconciliationCreate,
       findMany: spies.reconciliationFindMany,
+    },
+    transactionHistory: {
+      upsert: spies.historyUpsert,
+      updateMany: spies.historyUpdateMany,
+    },
+    wallet: {
+      findFirst: spies.walletFindFirst,
     },
   },
 }));
@@ -113,6 +123,12 @@ beforeEach(() => {
     id: "rec-1",
     ...data,
   }));
+  spies.historyUpsert.mockImplementation(async ({ create }) => ({
+    id: "txh-1",
+    ...create,
+  }));
+  spies.historyUpdateMany.mockResolvedValue({ count: 1 });
+  spies.walletFindFirst.mockResolvedValue(null);
   spies.verifyContractEvent.mockResolvedValue({
     verified: true,
     reasons: [],
@@ -226,6 +242,34 @@ describe("Event processing reliability", () => {
     });
     expect(spies.eventUpsert).toHaveBeenCalledTimes(1);
     expect(spies.checkpointUpsert).toHaveBeenCalled();
+  });
+
+  it("runs a reconciliation job across sources and records reports", async () => {
+    spies.getContractEvents.mockResolvedValueOnce([]);
+    const service = new EventProcessingService();
+    const result = await service.runReconciliationJob({
+      chainId: 1,
+      sourceId: "ethereum-game-economy",
+      fromBlock: 1n,
+      toBlock: 10n,
+    });
+
+    expect(result).toMatchObject({
+      sources: 1,
+      reconciled: 1,
+      results: [
+        {
+          sourceId: "ethereum-game-economy",
+          chainId: 1,
+          fromBlock: 1n,
+          toBlock: 10n,
+          expected: 0,
+          found: 0,
+          missing: 0,
+          status: "MATCHED",
+        },
+      ],
+    });
   });
 
   it("drains the retry queue and dead-letters exhausted items", async () => {

@@ -40,6 +40,7 @@ const envSchema = z.object({
   BSC_ADAPTER_ADDRESS: z.string().default(""),
   BRIDGE_REQUIRED_DVNS: z.coerce.number().int().positive().default(2),
   BRIDGE_CONFIRMATIONS: z.coerce.number().int().positive().default(15),
+  TRANSACTION_CONFIRMATIONS: z.coerce.number().int().nonnegative().default(12),
 });
 
 export const env = envSchema.parse(process.env);
