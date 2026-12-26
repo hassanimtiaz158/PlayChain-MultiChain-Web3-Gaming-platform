@@ -76,7 +76,11 @@ vi.mock("./lib/prisma.js", () => {
     },
     user: {
       create: vi.fn().mockResolvedValue({ id: "user-1" }),
-      findUnique: vi.fn().mockResolvedValue({ id: "user-1" }),
+      findUnique: vi
+        .fn()
+        .mockImplementation(async ({ where }) =>
+          where?.id === "missing-user" ? null : { id: "user-1" },
+        ),
       findMany: vi.fn().mockResolvedValue([]),
       count: vi.fn().mockResolvedValue(0),
     },
@@ -527,6 +531,42 @@ describe("Versioned REST API coverage", () => {
     });
     expect(logs.statusCode).toBe(200);
     expect(Array.isArray(logs.json())).toBe(true);
+  });
+
+  it("exposes admin user management with status, wallet and activity views", async () => {
+    app = await buildApp();
+
+    const list = await app.inject({
+      method: "GET",
+      url: "/api/v1/admin/users?status=active&chainId=1&page=1&limit=10",
+    });
+    expect(list.statusCode, list.body).toBe(200);
+    expect(list.json()).toMatchObject({
+      data: [],
+      meta: { page: 1, limit: 10, total: 0, totalPages: 0 },
+    });
+
+    const detail = await app.inject({
+      method: "GET",
+      url: "/api/v1/admin/users/missing-user",
+    });
+    expect(detail.statusCode).toBe(404);
+    expect(detail.json()).toMatchObject({ error: "NOT_FOUND" });
+
+    const activity = await app.inject({
+      method: "GET",
+      url: "/api/v1/admin/users/missing-user/activity?chainId=1",
+    });
+    expect(activity.statusCode).toBe(404);
+    expect(activity.json()).toMatchObject({ error: "NOT_FOUND" });
+
+    const statusUpdate = await app.inject({
+      method: "PATCH",
+      url: "/api/v1/admin/users/missing-user/status",
+      payload: { status: "suspended", adminAddress: "0xadmin" },
+    });
+    expect(statusUpdate.statusCode).toBe(404);
+    expect(statusUpdate.json()).toMatchObject({ error: "NOT_FOUND" });
   });
 
   it("verifies a transaction through the token API", async () => {

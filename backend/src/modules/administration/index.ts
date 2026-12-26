@@ -1,11 +1,14 @@
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
+import { paginationSchema } from "../../lib/pagination.js";
 import { PAYMENT_KINDS } from "../payments/catalog.js";
 import { EconomyConfigService } from "./economy-config.js";
 import { AdministrationService } from "./service.js";
+import { UserManagementService } from "./user-management.js";
 
 const service = new AdministrationService();
 const economy = new EconomyConfigService();
+const users = new UserManagementService();
 
 const actorFields = {
   adminId: z.string().min(1).optional(),
@@ -51,8 +54,47 @@ const boostSchema = z.object({
   ...actorFields,
 });
 
+const usersQuerySchema = z.object({
+  status: z.string().min(1).optional(),
+  wallet: z.string().min(1).optional(),
+  chainId: z.coerce.number().int().optional(),
+});
+const activityQuerySchema = z.object({
+  chainId: z.coerce.number().int().optional(),
+});
+const userStatusSchema = z.object({
+  status: z.enum(["active", "suspended", "disabled"]),
+  ...actorFields,
+});
+
 export const administrationModule: FastifyPluginAsync = async (app) => {
-  app.get("/users", async () => service.users());
+  app.get("/users", async (request) => {
+    const query = usersQuerySchema.parse(request.query);
+    const raw = request.query as { page?: unknown; limit?: unknown };
+    const pagination =
+      raw.page !== undefined || raw.limit !== undefined
+        ? paginationSchema.parse(raw)
+        : undefined;
+    return users.list(query, pagination);
+  });
+
+  app.get("/users/:id", async (request) => {
+    const { id } = request.params as { id: string };
+    return users.detail(id);
+  });
+
+  app.get("/users/:id/activity", async (request) => {
+    const { id } = request.params as { id: string };
+    const query = activityQuerySchema.parse(request.query);
+    return users.activity(id, query.chainId);
+  });
+
+  app.patch("/users/:id/status", async (request) => {
+    const { id } = request.params as { id: string };
+    const body = userStatusSchema.parse(request.body);
+    return users.updateStatus(id, body.status, body);
+  });
+
   app.get("/transactions", async () => service.transactions());
   app.get("/audit-logs", async (request) => {
     const query = z
