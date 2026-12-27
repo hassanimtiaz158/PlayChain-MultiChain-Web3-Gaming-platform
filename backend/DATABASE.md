@@ -61,6 +61,17 @@ npm run db:migrate:deploy   # staging/production: apply checked-in migrations
 npm run db:status           # show migration status
 ```
 
+## Database testing
+
+`npm test` excludes tests that require PostgreSQL so CI can still run without a database. To run the Phase 12.3 database suite, start the development database and execute the integration tests:
+
+```powershell
+docker compose -f docker-compose.db.yml up -d
+npm run test:db
+```
+
+The suite uses the credentials and host in `DATABASE_URL`, creates a temporary `playchain_test_*` database, applies every checked-in migration, validates relationships and constraints, checks index usage with `EXPLAIN ANALYZE`, exercises the backup/restore scripts, and drops the temporary database afterwards. Set `POSTGRES_CONTAINER` if the PostgreSQL container has a different name.
+
 ## Backup and restore
 
 PowerShell (Windows):
