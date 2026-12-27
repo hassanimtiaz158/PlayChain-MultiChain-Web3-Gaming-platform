@@ -27,7 +27,16 @@ export async function buildApp() {
 
   await app.register(helmet);
   await app.register(cors, { origin: env.CORS_ORIGIN });
-  await app.register(rateLimit, { max: 100, timeWindow: "1 minute" });
+  await app.register(rateLimit, {
+    max: 100,
+    timeWindow: "1 minute",
+    errorResponseBuilder: (_request, context) =>
+      new AppError(
+        429,
+        "RATE_LIMIT_EXCEEDED",
+        `Too many requests, retry in ${context.after}`,
+      ),
+  });
   await app.register(jwt, { secret: env.JWT_SECRET });
 
   await app.register(swagger, {
@@ -61,10 +70,27 @@ export async function buildApp() {
       return;
     }
 
-    if (error.statusCode === 400) {
-      reply.code(400).send({
-        error: "BAD_REQUEST",
-        message: error.message,
+    if (
+      typeof error.statusCode === "number" &&
+      error.statusCode >= 400 &&
+      error.statusCode < 500
+    ) {
+      const code =
+        error.statusCode === 400
+          ? "BAD_REQUEST"
+          : error.statusCode === 413
+            ? "PAYLOAD_TOO_LARGE"
+            : error.statusCode === 415
+              ? "UNSUPPORTED_MEDIA_TYPE"
+              : error.statusCode === 429
+                ? "RATE_LIMIT_EXCEEDED"
+                : "CLIENT_ERROR";
+      reply.code(error.statusCode).send({
+        error: code,
+        message:
+          error.statusCode === 400
+            ? error.message
+            : "Request could not be processed",
       });
       return;
     }

@@ -1,7 +1,13 @@
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
+import { authenticate } from "../auth/middleware.js";
 import { getChainConfig } from "../../blockchain/config.js";
 import { EconomyConfigService } from "../administration/economy-config.js";
+import {
+  assertAuthenticatedUser,
+  assertOwnedGameSession,
+  resolveOwnedWallet,
+} from "../helpers.js";
 import { GAMEPLAY_CHAIN_IDS } from "../payments/catalog.js";
 import { GameSessionService } from "./service.js";
 
@@ -65,8 +71,17 @@ export const gameSessionsModule: FastifyPluginAsync = async (app) => {
 
   app.get("/boost/guest", async () => service.guestBoost());
 
-  app.post("/sessions", async (request) => {
+  app.post("/sessions", { preHandler: authenticate }, async (request) => {
     const body = createSchema.parse(request.body);
+    if (body.userId) assertAuthenticatedUser(body.userId, request);
+    if (body.walletAddress) {
+      const wallet = await resolveOwnedWallet(
+        body.walletAddress,
+        body.chainId,
+        request,
+      );
+      return service.create({ ...body, userId: wallet.userId });
+    }
     return service.create(body);
   });
 
@@ -81,24 +96,39 @@ export const gameSessionsModule: FastifyPluginAsync = async (app) => {
     return { id: session.id, status: session.status, chainId: session.chainId };
   });
 
-  app.post("/sessions/:id/start", async (request) => {
-    const { id } = request.params as { id: string };
-    return service.start(id);
-  });
+  app.post(
+    "/sessions/:id/start",
+    { preHandler: authenticate },
+    async (request) => {
+      const { id } = request.params as { id: string };
+      await assertOwnedGameSession(id, request);
+      return service.start(id);
+    },
+  );
 
   app.get("/sessions/:id/progress", async (request) => {
     const { id } = request.params as { id: string };
     return service.getProgressBySession(id);
   });
 
-  app.post("/sessions/:id/progress", async (request) => {
-    const { id } = request.params as { id: string };
-    const body = progressSchema.parse(request.body);
-    return service.saveProgress(id, body);
-  });
+  app.post(
+    "/sessions/:id/progress",
+    { preHandler: authenticate },
+    async (request) => {
+      const { id } = request.params as { id: string };
+      const body = progressSchema.parse(request.body);
+      await assertOwnedGameSession(id, request);
+      return service.saveProgress(id, body);
+    },
+  );
 
-  app.post("/sessions/:id/end", async (request) => {
-    const { id } = request.params as { id: string };
-    return service.end(id);
-  });
+  app.post(
+    "/sessions/:id/end",
+    { preHandler: authenticate },
+    async (request) => {
+      const { id } = request.params as { id: string };
+      await assertOwnedGameSession(id, request);
+      return service.end(id);
+    },
+  );
 };

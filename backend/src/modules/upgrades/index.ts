@@ -1,8 +1,14 @@
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
 import { AppError } from "../../lib/errors.js";
+import { adminGuard } from "../administration/security.js";
+import { authenticate } from "../auth/middleware.js";
 import { EconomyConfigService } from "../administration/economy-config.js";
-import { requireFound, resolveWalletUser } from "../helpers.js";
+import {
+  assertAuthenticatedUser,
+  requireFound,
+  resolveOwnedWallet,
+} from "../helpers.js";
 import { ProgressionService } from "../progression/service.js";
 import { UpgradeService } from "./service.js";
 
@@ -46,29 +52,35 @@ export const upgradesModule: FastifyPluginAsync = async (app) => {
     return progression.listUpgrades(query.chainId);
   });
 
-  app.put("/catalog", async (request) => {
-    const body = catalogUpsertSchema.parse(request.body);
-    return economy.updateUpgradeConfig(
-      { ...body, enabled: body.enabled ?? true },
-      body,
-    );
-  });
+  app.put(
+    "/catalog",
+    { preHandler: adminGuard("economy.write") },
+    async (request) => {
+      const body = catalogUpsertSchema.parse(request.body);
+      return economy.updateUpgradeConfig(
+        { ...body, enabled: body.enabled ?? true },
+        body,
+      );
+    },
+  );
 
-  app.post("/buy", async (request) => {
+  app.post("/buy", { preHandler: authenticate }, async (request) => {
     const body = buySchema.parse(request.body);
+    await resolveOwnedWallet(body.walletAddress, body.chainId, request);
     return progression.buyUpgrade(body);
   });
 
-  app.post("/", async (request) => {
+  app.post("/", { preHandler: authenticate }, async (request) => {
     const body = createSchema.parse(request.body);
     const userId =
       body.userId ??
       (body.wallet
-        ? (await resolveWalletUser(body.wallet, body.chainId)).userId
+        ? (await resolveOwnedWallet(body.wallet, body.chainId, request)).userId
         : undefined);
     if (!userId) {
       throw new AppError(400, "USER_REQUIRED", "A user or wallet is required");
     }
+    assertAuthenticatedUser(userId, request);
     return service.create({
       userId,
       chainId: body.chainId,

@@ -73,3 +73,47 @@ jobs:
 
       - name: Build
         run: ${{ matrix.build }}
+
+  security-audit:
+    name: Dependency audit (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: frontend
+            directory: frontend
+          - name: backend
+            directory: backend
+          - name: contracts
+            directory: contracts
+
+    defaults:
+      run:
+        working-directory: ${{ matrix.directory }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6.0.3
+        env:
+          GIT_DEFAULT_HASH: sha256
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: Fail on critical advisories
+        run: npm audit --audit-level=critical
+
+      - name: Write full audit report
+        if: always()
+        run: npm audit --json > audit-report.json || true
+
+      - name: Upload audit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: npm-audit-${{ matrix.name }}
+          path: ${{ matrix.directory }}/audit-report.json
+          if-no-files-found: warn

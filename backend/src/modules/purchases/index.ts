@@ -1,7 +1,12 @@
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
 import { AppError } from "../../lib/errors.js";
-import { requireFound, resolveWalletUser } from "../helpers.js";
+import { authenticate } from "../auth/middleware.js";
+import {
+  assertAuthenticatedUser,
+  requireFound,
+  resolveOwnedWallet,
+} from "../helpers.js";
 import { PurchaseService } from "./service.js";
 
 const service = new PurchaseService();
@@ -23,16 +28,17 @@ export const purchasesModule: FastifyPluginAsync = async (app) => {
     return service.list(query.userId, query.chainId);
   });
 
-  app.post("/", async (request) => {
+  app.post("/", { preHandler: authenticate }, async (request) => {
     const body = createSchema.parse(request.body);
     const userId =
       body.userId ??
       (body.wallet
-        ? (await resolveWalletUser(body.wallet, body.chainId)).userId
+        ? (await resolveOwnedWallet(body.wallet, body.chainId, request)).userId
         : undefined);
     if (!userId) {
       throw new AppError(400, "USER_REQUIRED", "A user or wallet is required");
     }
+    assertAuthenticatedUser(userId, request);
     return service.create({
       userId,
       chainId: body.chainId,

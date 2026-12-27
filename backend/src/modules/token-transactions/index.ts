@@ -4,6 +4,7 @@ import { paginationSchema } from "../../lib/pagination.js";
 import { prisma } from "../../lib/prisma.js";
 import { getTokenBalance } from "../../blockchain/contracts.js";
 import { getChainConfig, type ChainKey } from "../../blockchain/config.js";
+import { adminGuard } from "../administration/security.js";
 import { resolveWalletUser } from "../helpers.js";
 import { TokenTransactionService } from "./service.js";
 import { TokenBalanceService } from "./balance-service.js";
@@ -89,10 +90,14 @@ export const tokenTransactionsModule: FastifyPluginAsync = async (app) => {
     return balanceService.list(query.userId, query.chainId);
   });
 
-  app.put("/snapshot", async (request) => {
-    const body = snapshotSchema.parse(request.body);
-    return balanceService.snapshot(body.userId, body.chainId, body.balance);
-  });
+  app.put(
+    "/snapshot",
+    { preHandler: adminGuard("transactions.monitor") },
+    async (request) => {
+      const body = snapshotSchema.parse(request.body);
+      return balanceService.snapshot(body.userId, body.chainId, body.balance);
+    },
+  );
 
   app.get("/wallet-balance", async (request) => {
     const query = z

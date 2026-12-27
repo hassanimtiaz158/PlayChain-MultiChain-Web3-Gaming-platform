@@ -44,6 +44,7 @@ Migrations:
 - `20261225040000_transaction_history` — chain-specific indexed transaction history with user and game operation links
 - `20261225050000_admin_game_management` — suspicious event review fields and approved game configuration state
 - `20261225060000_admin_security` — admin authentication challenges/sessions, last login and multisignature approval requests/votes
+- `20261227000000_pending_auth_session` — allow pending wallet challenges until the signature binds a user
 
 Relationship reference: `RELATIONSHIPS.md`
 
@@ -94,3 +95,5 @@ Backups are written to `backend/backups/` (git-ignored). Schedule `db:backup` da
 
 - The schema has 20 tables matching the PRD, with unique constraints and indexes.
 - No user data from the original MattleFun deployment is imported.
+- Auth challenges may exist with a null `Session.userId` until wallet-signature verification binds the authenticated user; application code uses Prisma's typed/parameterized API and no raw SQL.
+- Security review and production database hardening requirements are recorded in `SECURITY_REVIEW.md`.

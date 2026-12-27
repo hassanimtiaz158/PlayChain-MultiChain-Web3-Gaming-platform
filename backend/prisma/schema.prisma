@@ -46,7 +46,7 @@ model Wallet {
 
 model Session {
   id           String   @id @default(uuid())
-  userId       String
+  userId       String?
   walletAddress String
   chainId      Int
   nonce        String   @unique
@@ -55,7 +55,7 @@ model Session {
   expiresAt    DateTime
   createdAt    DateTime @default(now())
 
-  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user         User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
   network      Network  @relation(fields: [chainId], references: [chainId])
 
   @@index([walletAddress, chainId])

@@ -21,6 +21,7 @@ contract GameEconomy is AccessControl, Pausable, ReentrancyGuard {
     mapping(uint256 id => uint256 price) public packagePrices;
     mapping(uint256 id => uint256 price) public upgradePrices;
     mapping(uint256 id => uint256 price) public boostPrices;
+    mapping(uint256 id => uint256 duration) public boostDurations;
     mapping(uint256 id => uint256 amount) public rewardAmounts;
 
     mapping(address player => uint256 level) public upgradeLevel;
@@ -87,13 +88,14 @@ contract GameEconomy is AccessControl, Pausable, ReentrancyGuard {
         emit UpgradePurchased(_msgSender(), upgradeId, upgradeLevel[_msgSender()]);
     }
 
-    function activateBoost(uint256 boostId, uint256 duration, uint256 nonce)
+    function activateBoost(uint256 boostId, uint256 nonce)
         external
         whenNotPaused
         nonReentrant
     {
         uint256 cost = boostPrices[boostId];
-        if (cost == 0) revert NotConfigured();
+        uint256 duration = boostDurations[boostId];
+        if (cost == 0 || duration == 0) revert NotConfigured();
         _consumeNonce(_msgSender(), nonce);
         token.safeTransferFrom(_msgSender(), address(this), cost);
         boostUntil[_msgSender()] = block.timestamp + duration;
@@ -115,6 +117,12 @@ contract GameEconomy is AccessControl, Pausable, ReentrancyGuard {
     function setBoostPrice(uint256 id, uint256 price) external onlyRole(CONFIG_ROLE) {
         boostPrices[id] = price;
         emit ConfigUpdated("boost", id, price);
+    }
+
+    function setBoostDuration(uint256 id, uint256 duration) external onlyRole(CONFIG_ROLE) {
+        if (duration == 0) revert ZeroAmount();
+        boostDurations[id] = duration;
+        emit ConfigUpdated("boostDuration", id, duration);
     }
 
     function setRewardAmount(uint256 id, uint256 amount) external onlyRole(CONFIG_ROLE) {

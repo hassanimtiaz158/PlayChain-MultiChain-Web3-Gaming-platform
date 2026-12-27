@@ -33,11 +33,16 @@ contract DestinationTokenAdapter is AccessControl, Pausable, ReentrancyGuard {
 
     error ZeroAddress();
     error ZeroAmount();
+    error InvalidEid();
+    error InvalidSourceEid();
+    error InvalidDestinationEid();
     error MessageAlreadyProcessed();
     error InvalidNonce();
+    error InvalidMessage();
 
     constructor(address tokenAddress, uint32 eid, address admin) {
         if (tokenAddress == address(0) || admin == address(0)) revert ZeroAddress();
+        if (eid == 0) revert InvalidEid();
         token = PlayChainToken(tokenAddress);
         localEid = eid;
         _grantRole(DEFAULT_ADMIN_ROLE, admin);
@@ -53,6 +58,8 @@ contract DestinationTokenAdapter is AccessControl, Pausable, ReentrancyGuard {
     {
         if (to == address(0)) revert ZeroAddress();
         if (amount == 0) revert ZeroAmount();
+        if (sourceEid == 0 || sourceEid == localEid) revert InvalidSourceEid();
+        if (messageId == bytes32(0)) revert InvalidMessage();
         if (processedMessages[messageId]) revert MessageAlreadyProcessed();
 
         processedMessages[messageId] = true;
@@ -68,6 +75,7 @@ contract DestinationTokenAdapter is AccessControl, Pausable, ReentrancyGuard {
         nonReentrant
     {
         if (amount == 0) revert ZeroAmount();
+        if (destinationEid == 0 || destinationEid == localEid) revert InvalidDestinationEid();
         if (nonce == 0 || nonce <= lastNonce[_msgSender()]) revert InvalidNonce();
 
         lastNonce[_msgSender()] = nonce;

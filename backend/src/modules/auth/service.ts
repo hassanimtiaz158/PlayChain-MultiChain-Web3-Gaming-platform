@@ -18,7 +18,6 @@ export class AuthService {
 
     const session = await prisma.session.create({
       data: {
-        userId: walletAddress,
         walletAddress,
         chainId,
         nonce,
@@ -98,9 +97,5 @@ export class AuthService {
 
   async logout(sessionId: string) {
     await prisma.session.deleteMany({ where: { id: sessionId } });
-  }
-
-  listSessions() {
-    return prisma.session.findMany();
   }
 }

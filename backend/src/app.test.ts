@@ -3,13 +3,19 @@ import path from "node:path";
 import type { FastifyInstance } from "fastify";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildApp } from "./app.js";
+import {
+  hasAdminPermission,
+  type AdminPermission,
+  type AdminRole,
+} from "./modules/administration/security.js";
 
 const WALLET = "0x1234567890123456789012345678901234567890";
 
 const state = vi.hoisted(() => ({
+  sessionActive: true,
   session: {
     id: "session-1",
-    userId: "pending",
+    userId: "user-1",
     walletAddress: "0x1234567890123456789012345678901234567890",
     chainId: 1,
     nonce: "1:test-nonce",
@@ -84,12 +90,31 @@ vi.mock("./lib/prisma.js", () => {
         .mockImplementation(({ data }) =>
           Promise.resolve({ id: "session-1", consumed: false, ...data }),
         ),
-      findUnique: vi.fn().mockImplementation(async () => state.session),
+      findUnique: vi
+        .fn()
+        .mockImplementation(
+          async ({ where }: { where?: Record<string, unknown> }) => {
+            if (!state.sessionActive) return null;
+            if (
+              where?.nonce !== undefined &&
+              where.nonce !== state.session.nonce
+            ) {
+              return null;
+            }
+            if (where?.id !== undefined && where.id !== state.session.id) {
+              return null;
+            }
+            return state.session;
+          },
+        ),
       update: vi.fn().mockImplementation(async ({ data }) => ({
         ...state.session,
         ...data,
       })),
-      deleteMany: vi.fn().mockResolvedValue({ count: 1 }),
+      deleteMany: vi.fn().mockImplementation(async () => {
+        state.sessionActive = false;
+        return { count: 1 };
+      }),
     },
     wallet: {
       findMany: vi.fn().mockResolvedValue([]),
@@ -163,6 +188,17 @@ vi.mock("./lib/prisma.js", () => {
 
 let app: FastifyInstance;
 
+function userHeaders() {
+  return {
+    authorization: `Bearer ${app.jwt.sign({
+      sub: "user-1",
+      sessionId: "session-1",
+      walletAddress: WALLET,
+      chainId: 1,
+    })}`,
+  };
+}
+
 function adminHeaders(role = "admin") {
   state.admin.role = role;
   return {
@@ -177,6 +213,8 @@ function adminHeaders(role = "admin") {
 }
 
 beforeEach(() => {
+  state.sessionActive = true;
+  state.session.userId = "user-1";
   state.session.consumed = false;
   state.session.walletAddress = WALLET;
   state.session.chainId = 1;
@@ -225,6 +263,7 @@ describe("PlayChain backend modules", () => {
     const response = await app.inject({
       method: "POST",
       url: "/api/v1/wallets/",
+      headers: userHeaders(),
       payload: { address: 123 },
     });
 
@@ -236,16 +275,18 @@ describe("PlayChain backend modules", () => {
     app = await buildApp();
     const invalidRequests = [
       ["POST", "/api/v1/auth/nonce", { walletAddress: "", chainId: 1 }],
-      ["POST", "/api/v1/game/sessions", { chainId: 1.5 }],
+      ["POST", "/api/v1/game/sessions", { chainId: 1.5 }, userHeaders()],
       [
         "POST",
         "/api/v1/game/sessions/session-1/progress",
         { level: -1, energy: 0 },
+        userHeaders(),
       ],
       [
         "POST",
         "/api/v1/game/events",
         { gameSessionId: "session-1", eventType: "PlayerAction" },
+        userHeaders(),
       ],
       [
         "POST",
@@ -258,19 +299,21 @@ describe("PlayChain backend modules", () => {
           txHash: "0xabc",
           nonce: 0,
         },
+        userHeaders(),
       ],
       ["GET", "/api/v1/users?page=0&limit=10", undefined],
       ["GET", "/api/v1/users?page=1&limit=101", undefined],
       ["GET", "/api/v1/leaderboard/not-a-number", undefined],
       ["GET", "/api/v1/bridge/quote?route=ethereum-to-gatelayer", undefined],
-      ["POST", "/api/v1/rewards/process", { chainId: 1 }],
+      ["POST", "/api/v1/rewards/process", { chainId: 1 }, userHeaders()],
       ["POST", "/api/v1/token/verify", { chain: "solana", txHash: "0xabc" }],
     ] as const;
 
-    for (const [method, url, payload] of invalidRequests) {
+    for (const [method, url, payload, headers] of invalidRequests) {
       const response = await app.inject({
         method,
         url,
+        headers,
         ...(payload ? { payload } : {}),
       });
       expect(response.statusCode, `${method} ${url}: ${response.body}`).toBe(
@@ -340,6 +383,42 @@ describe("Authentication", () => {
     expect(response.json()).toMatchObject({ error: "UNAUTHORIZED" });
   });
 
+  it("rejects unknown, wallet-mismatched and chain-mismatched nonces before signature verification", async () => {
+    app = await buildApp();
+
+    const attempts = [
+      {
+        walletAddress: WALLET,
+        chainId: 1,
+        nonce: "1:unknown",
+        signature: "0xsig",
+      },
+      {
+        walletAddress: "0x0000000000000000000000000000000000000001",
+        chainId: 1,
+        nonce: state.session.nonce,
+        signature: "0xsig",
+      },
+      {
+        walletAddress: WALLET,
+        chainId: 56,
+        nonce: state.session.nonce,
+        signature: "0xsig",
+      },
+    ];
+
+    for (const payload of attempts) {
+      const response = await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/verify",
+        payload,
+      });
+      expect(response.statusCode, JSON.stringify(payload)).toBe(401);
+      expect(response.json()).toMatchObject({ error: "UNAUTHORIZED" });
+    }
+    expect(state.verifyMessage).not.toHaveBeenCalled();
+  });
+
   it("rejects an expired nonce", async () => {
     state.session.expiresAt = new Date(Date.now() - 1000);
     app = await buildApp();
@@ -400,7 +479,7 @@ describe("Authentication", () => {
     expect(allowed.json()).toMatchObject({ id: "user-1" });
   });
 
-  it("invalidates /me when the underlying session is consumed or the wallet changes", async () => {
+  it("invalidates /me when the underlying session is missing, expired, rebound or mismatched", async () => {
     app = await buildApp();
     const verified = await app.inject({
       method: "POST",
@@ -415,24 +494,59 @@ describe("Authentication", () => {
     const { token } = verified.json();
 
     state.session.consumed = true;
-    const revoked = await app.inject({
+    const consumedNonceStillAllowsJwt = await app.inject({
       method: "GET",
       url: "/api/v1/auth/me",
       headers: { authorization: `Bearer ${token}` },
     });
-    expect(revoked.statusCode).toBe(401);
+    expect(consumedNonceStillAllowsJwt.statusCode).toBe(200);
 
-    state.session.consumed = false;
     state.session.walletAddress = "0x0000000000000000000000000000000000000001";
-    const changed = await app.inject({
+    const changedWallet = await app.inject({
       method: "GET",
       url: "/api/v1/auth/me",
       headers: { authorization: `Bearer ${token}` },
     });
-    expect(changed.statusCode).toBe(401);
+    expect(changedWallet.statusCode).toBe(401);
+    state.session.walletAddress = WALLET;
+
+    state.session.chainId = 56;
+    const changedChain = await app.inject({
+      method: "GET",
+      url: "/api/v1/auth/me",
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(changedChain.statusCode).toBe(401);
+    state.session.chainId = 1;
+
+    state.session.userId = "another-user";
+    const changedUser = await app.inject({
+      method: "GET",
+      url: "/api/v1/auth/me",
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(changedUser.statusCode).toBe(401);
+    state.session.userId = "user-1";
+
+    state.session.expiresAt = new Date(Date.now() - 1_000);
+    const expired = await app.inject({
+      method: "GET",
+      url: "/api/v1/auth/me",
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(expired.statusCode).toBe(401);
+    state.session.expiresAt = new Date(Date.now() + 60_000);
+
+    const sessionlessToken = app.jwt.sign({ sub: "user-1" });
+    const sessionless = await app.inject({
+      method: "GET",
+      url: "/api/v1/auth/me",
+      headers: { authorization: `Bearer ${sessionlessToken}` },
+    });
+    expect(sessionless.statusCode).toBe(401);
   });
 
-  it("logs out an authenticated session", async () => {
+  it("logs out an authenticated session and revokes subsequent JWT use", async () => {
     app = await buildApp();
     const verified = await app.inject({
       method: "POST",
@@ -454,6 +568,20 @@ describe("Authentication", () => {
 
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({ success: true });
+
+    const meAfterLogout = await app.inject({
+      method: "GET",
+      url: "/api/v1/auth/me",
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(meAfterLogout.statusCode).toBe(401);
+
+    const refreshAfterLogout = await app.inject({
+      method: "POST",
+      url: "/api/v1/auth/refresh",
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(refreshAfterLogout.statusCode).toBe(401);
   });
 
   it("refreshes an authenticated session token and denies unauthenticated refresh", async () => {
@@ -557,6 +685,7 @@ describe("Versioned REST API coverage", () => {
     const response = await app.inject({
       method: "POST",
       url: "/api/v1/rewards/claim",
+      headers: userHeaders(),
       payload: { wallet: WALLET, chainId: 1 },
     });
 
@@ -619,6 +748,7 @@ describe("Versioned REST API coverage", () => {
     const submit = await app.inject({
       method: "POST",
       url: "/api/v1/payments/submit",
+      headers: userHeaders(),
       payload: {
         walletAddress: WALLET,
         chainId: 1,
@@ -668,6 +798,7 @@ describe("Versioned REST API coverage", () => {
       const response = await app.inject({
         method: "POST",
         url: path,
+        headers: userHeaders(),
         payload,
       });
       expect(response.statusCode, `${path}: ${response.body}`).toBe(404);
@@ -1109,6 +1240,146 @@ describe("Versioned REST API coverage", () => {
 
     expect(response.statusCode).toBe(200);
     expect(response.json()).toMatchObject({ verified: true });
+  });
+});
+
+describe("Backend permission matrix", () => {
+  const adminRoutes: Array<{
+    method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+    url: string;
+    permission: AdminPermission;
+    payload?: Record<string, unknown>;
+  }> = [
+    {
+      method: "GET",
+      url: "/api/v1/admin/security/admins",
+      permission: "admin.read",
+    },
+    {
+      method: "GET",
+      url: "/api/v1/admin/security/sessions?page=1&limit=10",
+      permission: "admins.manage",
+    },
+    {
+      method: "GET",
+      url: "/api/v1/admin/users?page=1&limit=10",
+      permission: "users.read",
+    },
+    {
+      method: "PATCH",
+      url: "/api/v1/admin/users/missing-user/status",
+      permission: "users.write",
+      payload: { status: "suspended" },
+    },
+    {
+      method: "GET",
+      url: "/api/v1/admin/game/sessions?chainId=1&page=1&limit=5",
+      permission: "game.read",
+    },
+    {
+      method: "PUT",
+      url: "/api/v1/admin/game/configurations/security.matrix",
+      permission: "game.write",
+      payload: { value: "enabled", approved: true },
+    },
+    {
+      method: "GET",
+      url: "/api/v1/admin/economy?chainId=1",
+      permission: "economy.read",
+    },
+    {
+      method: "PUT",
+      url: "/api/v1/admin/economy/prices",
+      permission: "economy.write",
+      payload: {
+        chainId: 1,
+        kind: "energy",
+        itemId: "basic",
+        price: "0.04",
+      },
+    },
+    {
+      method: "GET",
+      url: "/api/v1/admin/transactions/token?chainId=1&page=1&limit=10",
+      permission: "transactions.read",
+    },
+    {
+      method: "POST",
+      url: "/api/v1/admin/transactions/monitor",
+      permission: "transactions.monitor",
+      payload: { chainId: 1, limit: 10 },
+    },
+    {
+      method: "GET",
+      url: "/api/v1/admin/audit-logs?page=1&limit=10",
+      permission: "audit.read",
+    },
+    {
+      method: "GET",
+      url: "/api/v1/admin/approvals?page=1&limit=10",
+      permission: "approvals.read",
+    },
+    {
+      method: "POST",
+      url: "/api/v1/admin/approvals",
+      permission: "approvals.create",
+      payload: {
+        operation: "security.matrix",
+        payload: { chainId: 1 },
+        requiredApprovals: 2,
+      },
+    },
+    {
+      method: "POST",
+      url: "/api/v1/admin/approvals/missing/votes",
+      permission: "approvals.approve",
+      payload: { decision: "APPROVED" },
+    },
+    {
+      method: "POST",
+      url: "/api/v1/admin/approvals/missing/execute",
+      permission: "approvals.execute",
+      payload: { txHash: `0x${"a".repeat(64)}` },
+    },
+  ];
+  const roles: AdminRole[] = ["super_admin", "admin", "operator", "viewer"];
+
+  it("enforces every administrator permission across all four roles", async () => {
+    app = await buildApp();
+
+    for (const route of adminRoutes) {
+      const withoutToken = await app.inject({
+        method: route.method,
+        url: route.url,
+        ...(route.payload ? { payload: route.payload } : {}),
+      });
+      expect(
+        withoutToken.statusCode,
+        `${route.method} ${route.url} without token`,
+      ).toBe(401);
+
+      for (const role of roles) {
+        const response = await app.inject({
+          method: route.method,
+          url: route.url,
+          headers: adminHeaders(role),
+          ...(route.payload ? { payload: route.payload } : {}),
+        });
+
+        if (hasAdminPermission(role, route.permission)) {
+          expect(
+            [200, 201, 204, 404],
+            `${role} ${route.method} ${route.url}: ${response.body}`,
+          ).toContain(response.statusCode);
+        } else {
+          expect(
+            response.statusCode,
+            `${role} ${route.method} ${route.url}: ${response.body}`,
+          ).toBe(403);
+          expect(response.json()).toMatchObject({ error: "FORBIDDEN" });
+        }
+      }
+    }
   });
 });
 

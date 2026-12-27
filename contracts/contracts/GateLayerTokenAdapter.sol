@@ -34,7 +34,7 @@ contract GateLayerTokenAdapter is AccessControl, Pausable, ReentrancyGuard {
     IERC20 public immutable token;
 
     mapping(address user => uint256 nonce) public lastNonce;
-    mapping(uint256 nonce => OutgoingTransfer transfer) public outgoing;
+    mapping(address user => mapping(uint256 nonce => OutgoingTransfer transfer)) public outgoing;
     mapping(bytes32 messageId => bool processed) public processedMessages;
 
     event DepositLocked(
@@ -54,10 +54,12 @@ contract GateLayerTokenAdapter is AccessControl, Pausable, ReentrancyGuard {
     error ZeroAddress();
     error ZeroAmount();
     error InvalidNonce();
+    error InvalidDestinationEid();
     error UnknownTransfer();
     error AlreadyReleased();
     error MessageAlreadyProcessed();
     error InvalidMessage();
+    error ReleaseUserMismatch();
 
     constructor(address tokenAddress, address admin) {
         if (tokenAddress == address(0) || admin == address(0)) revert ZeroAddress();
@@ -74,6 +76,7 @@ contract GateLayerTokenAdapter is AccessControl, Pausable, ReentrancyGuard {
         nonReentrant
     {
         if (amount == 0) revert ZeroAmount();
+        if (destinationEid == 0) revert InvalidDestinationEid();
         if (nonce == 0 || nonce <= lastNonce[_msgSender()]) revert InvalidNonce();
 
         lastNonce[_msgSender()] = nonce;
@@ -82,7 +85,7 @@ contract GateLayerTokenAdapter is AccessControl, Pausable, ReentrancyGuard {
         bytes32 messageId = keccak256(
             abi.encode(block.chainid, address(this), _msgSender(), nonce, destinationEid, amount)
         );
-        outgoing[nonce] = OutgoingTransfer({
+        outgoing[_msgSender()][nonce] = OutgoingTransfer({
             user: _msgSender(),
             destinationEid: destinationEid,
             amount: amount,
@@ -101,11 +104,13 @@ contract GateLayerTokenAdapter is AccessControl, Pausable, ReentrancyGuard {
         whenNotPaused
         nonReentrant
     {
-        OutgoingTransfer storage transfer = outgoing[nonce];
+        if (user == address(0)) revert ZeroAddress();
+        OutgoingTransfer storage transfer = outgoing[user][nonce];
         if (transfer.user == address(0)) revert UnknownTransfer();
+        if (transfer.user != user) revert ReleaseUserMismatch();
         if (transfer.status == TransferStatus.RELEASED) revert AlreadyReleased();
         if (processedMessages[messageId]) revert MessageAlreadyProcessed();
-        if (transfer.messageId != messageId) revert InvalidMessage();
+        if (messageId == bytes32(0) || transfer.messageId != messageId) revert InvalidMessage();
 
         processedMessages[messageId] = true;
         transfer.status = TransferStatus.RELEASED;

@@ -1,5 +1,6 @@
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
+import { adminGuard } from "../administration/security.js";
 import { requireFound } from "../helpers.js";
 import { NetworkService } from "./service.js";
 
@@ -24,7 +25,7 @@ export const networksModule: FastifyPluginAsync = async (app) => {
     );
   });
 
-  app.put("/", async (request) => {
+  app.put("/", { preHandler: adminGuard("game.write") }, async (request) => {
     const body = upsertSchema.parse(request.body);
     return service.upsert(body);
   });

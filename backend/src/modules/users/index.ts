@@ -1,6 +1,7 @@
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
 import { paginationSchema } from "../../lib/pagination.js";
+import { adminGuard } from "../administration/security.js";
 import { requireFound } from "../helpers.js";
 import { UserService } from "./service.js";
 
@@ -18,7 +19,7 @@ export const usersModule: FastifyPluginAsync = async (app) => {
     return service.list(pagination);
   });
 
-  app.post("/", async (request) => {
+  app.post("/", { preHandler: adminGuard("users.write") }, async (request) => {
     const body = createSchema.parse(request.body);
     return service.create(body);
   });
@@ -28,9 +29,13 @@ export const usersModule: FastifyPluginAsync = async (app) => {
     return requireFound(await service.findById(id), "User not found");
   });
 
-  app.patch("/:id", async (request) => {
-    const { id } = request.params as { id: string };
-    const body = updateSchema.parse(request.body);
-    return service.update(id, body.status);
-  });
+  app.patch(
+    "/:id",
+    { preHandler: adminGuard("users.write") },
+    async (request) => {
+      const { id } = request.params as { id: string };
+      const body = updateSchema.parse(request.body);
+      return service.update(id, body.status);
+    },
+  );
 };

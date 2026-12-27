@@ -1,6 +1,7 @@
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
-import { requireFound } from "../helpers.js";
+import { authenticate } from "../auth/middleware.js";
+import { assertAuthenticatedUser, requireFound } from "../helpers.js";
 import { WalletService } from "./service.js";
 
 const service = new WalletService();
@@ -13,8 +14,9 @@ const createSchema = z.object({
 export const walletsModule: FastifyPluginAsync = async (app) => {
   app.get("/", async () => service.list());
 
-  app.post("/", async (request) => {
+  app.post("/", { preHandler: authenticate }, async (request) => {
     const body = createSchema.parse(request.body);
+    assertAuthenticatedUser(body.userId, request);
     return service.create(body);
   });
 

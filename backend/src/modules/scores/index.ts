@@ -1,6 +1,7 @@
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
-import { requireFound } from "../helpers.js";
+import { authenticate } from "../auth/middleware.js";
+import { assertOwnedGameSession, requireFound } from "../helpers.js";
 import { ScoreService } from "./service.js";
 
 const service = new ScoreService();
@@ -20,8 +21,10 @@ export const scoresModule: FastifyPluginAsync = async (app) => {
     return service.list(query.chainId);
   });
 
-  app.post("/", async (request) => {
+  app.post("/", { preHandler: authenticate }, async (request) => {
     const body = submitSchema.parse(request.body);
+    const sessionId = body.sessionId ?? body.gameSessionId;
+    if (sessionId) await assertOwnedGameSession(sessionId, request);
     return service.submitScore(body);
   });
 

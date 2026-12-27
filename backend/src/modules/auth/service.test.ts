@@ -101,7 +101,6 @@ describe("AuthService", () => {
     expect(result.expiresAt.getTime()).toBeGreaterThanOrEqual(before + 300_000);
     expect(spies.sessionCreate).toHaveBeenCalledWith({
       data: {
-        userId: WALLET,
         walletAddress: WALLET,
         chainId: 56,
         nonce: result.nonce,
@@ -252,7 +251,7 @@ describe("AuthService", () => {
     expect(spies.sessionUpdate).not.toHaveBeenCalled();
   });
 
-  it("reads users, lists sessions and deletes sessions on logout", async () => {
+  it("reads users and deletes sessions on logout", async () => {
     const service = new AuthService();
 
     await expect(service.getUser("user-1")).resolves.toMatchObject({
@@ -267,10 +266,6 @@ describe("AuthService", () => {
     expect(spies.sessionDeleteMany).toHaveBeenCalledWith({
       where: { id: "session-1" },
     });
-
-    spies.sessionFindMany.mockResolvedValueOnce([{ id: "session-1" }]);
-    await expect(service.listSessions()).resolves.toEqual([
-      { id: "session-1" },
-    ]);
+    expect(spies.sessionFindMany).not.toHaveBeenCalled();
   });
 });

@@ -2,7 +2,13 @@ import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
 import { AppError, NotFoundError } from "../../lib/errors.js";
 import { prisma } from "../../lib/prisma.js";
-import { requireFound } from "../helpers.js";
+import { adminGuard } from "../administration/security.js";
+import { authenticate } from "../auth/middleware.js";
+import {
+  assertAuthenticatedUser,
+  assertOwnedBridgeTransaction,
+  requireFound,
+} from "../helpers.js";
 import { BridgeTransactionService } from "./service.js";
 
 const service = new BridgeTransactionService();
@@ -46,10 +52,11 @@ export const bridgeTransactionsModule: FastifyPluginAsync = async (app) => {
   app.get("/", async () => service.list());
   app.get("/history", async () => service.list());
 
-  app.post("/", async (request) => {
+  app.post("/", { preHandler: authenticate }, async (request) => {
     const body = createSchema.parse(request.body);
     const walletAddress = body.wallet ?? body.walletAddress;
     let userId = body.userId;
+    if (userId) assertAuthenticatedUser(userId, request);
     if (!userId && walletAddress) {
       const wallet = await prisma.wallet.findFirst({
         where: {
@@ -59,6 +66,7 @@ export const bridgeTransactionsModule: FastifyPluginAsync = async (app) => {
       });
       if (!wallet) throw new NotFoundError("Wallet is not registered");
       userId = wallet.userId;
+      assertAuthenticatedUser(userId, request);
     }
     if (!userId) {
       throw new AppError(400, "USER_REQUIRED", "A user or wallet is required");
@@ -73,43 +81,62 @@ export const bridgeTransactionsModule: FastifyPluginAsync = async (app) => {
     });
   });
 
-  app.post("/:id/fail", async (request) => {
-    const { id } = request.params as { id: string };
-    const body = failSchema.parse(request.body);
-    return service.fail(id, body.error);
-  });
+  app.post(
+    "/:id/fail",
+    { preHandler: adminGuard("transactions.monitor") },
+    async (request) => {
+      const { id } = request.params as { id: string };
+      const body = failSchema.parse(request.body);
+      return service.fail(id, body.error);
+    },
+  );
 
-  app.post("/:id/retry", async (request) => {
+  app.post("/:id/retry", { preHandler: authenticate }, async (request) => {
     const { id } = request.params as { id: string };
     const body = retrySchema.parse(request.body);
+    await assertOwnedBridgeTransaction(id, request);
     return service.retry(id, body.stage);
   });
 
-  app.post("/:id/refund", async (request) => {
+  app.post("/:id/refund", { preHandler: authenticate }, async (request) => {
     const { id } = request.params as { id: string };
     const body = refundSchema.parse(request.body);
+    await assertOwnedBridgeTransaction(id, request);
     return service.requestRefund(id, body.reason);
   });
 
-  app.post("/:id/refund/complete", async (request) => {
-    const { id } = request.params as { id: string };
-    return service.completeRefund(id);
-  });
+  app.post(
+    "/:id/refund/complete",
+    { preHandler: adminGuard("transactions.monitor") },
+    async (request) => {
+      const { id } = request.params as { id: string };
+      return service.completeRefund(id);
+    },
+  );
 
-  app.post("/:id/delay", async (request) => {
-    const { id } = request.params as { id: string };
-    return service.markDelayed(id);
-  });
+  app.post(
+    "/:id/delay",
+    { preHandler: adminGuard("transactions.monitor") },
+    async (request) => {
+      const { id } = request.params as { id: string };
+      return service.markDelayed(id);
+    },
+  );
 
-  app.post("/:id/reconcile", async (request) => {
-    const { id } = request.params as { id: string };
-    const body = reconcileSchema.parse(request.body);
-    return service.reconcile(id, body);
-  });
+  app.post(
+    "/:id/reconcile",
+    { preHandler: adminGuard("transactions.monitor") },
+    async (request) => {
+      const { id } = request.params as { id: string };
+      const body = reconcileSchema.parse(request.body);
+      return service.reconcile(id, body);
+    },
+  );
 
-  app.patch("/:id/status", async (request) => {
+  app.patch("/:id/status", { preHandler: authenticate }, async (request) => {
     const { id } = request.params as { id: string };
     const body = transitionSchema.parse(request.body);
+    await assertOwnedBridgeTransaction(id, request);
     return service.transition(id, body);
   });
 

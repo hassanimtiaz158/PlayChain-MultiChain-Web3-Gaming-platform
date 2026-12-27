@@ -788,6 +788,27 @@ describeDatabase("Phase 12.3 Database Testing", () => {
         sessions: 0,
       });
     });
+
+    it("allows pending auth challenges before a user exists and binds them after verification", async () => {
+      await seedNetworks();
+      await seedUsers();
+
+      const pending = await pool.query<{ userId: string | null }>(`
+        INSERT INTO "Session" ("id", "userId", "walletAddress", "chainId", "nonce", "expiresAt")
+        VALUES ('pending-session', NULL, '0xpending', 1, 'pending-nonce', now() + interval '5 minutes')
+        RETURNING "userId"
+      `);
+      expect(pending.rows[0].userId).toBeNull();
+
+      const bound = await pool.query<{ userId: string | null }>(`
+        UPDATE "Session"
+        SET "userId" = 'u1', "consumed" = true
+        WHERE "id" = 'pending-session'
+        RETURNING "userId"
+      `);
+      expect(bound.rows[0].userId).toBe("u1");
+      await pool.query(`DELETE FROM "Session" WHERE "id" = 'pending-session'`);
+    });
   });
 
   describe("constraint validation", () => {

@@ -40,13 +40,48 @@ const envSchema = z.object({
   GATELAYER_ADAPTER_ADDRESS: z.string().default(""),
   ETHEREUM_ADAPTER_ADDRESS: z.string().default(""),
   BSC_ADAPTER_ADDRESS: z.string().default(""),
-  BRIDGE_REQUIRED_DVNS: z.coerce.number().int().positive().default(2),
-  BRIDGE_CONFIRMATIONS: z.coerce.number().int().positive().default(15),
+  BRIDGE_REQUIRED_DVNS: z.coerce.number().int().min(2).default(2),
+  BRIDGE_CONFIRMATIONS: z.coerce.number().int().min(15).default(15),
   TRANSACTION_CONFIRMATIONS: z.coerce.number().int().nonnegative().default(12),
 });
 
 export const env = envSchema.parse(process.env);
 
-if (env.NODE_ENV === "production" && env.JWT_SECRET === "dev-only-jwt-secret") {
-  throw new Error("JWT_SECRET must be changed before production deployment");
+if (env.NODE_ENV === "production") {
+  const insecureSecrets = new Set([
+    "dev-only-jwt-secret",
+    "dev-only-session-secret",
+    "replace-me",
+  ]);
+  for (const [key, value] of [
+    ["JWT_SECRET", env.JWT_SECRET],
+    ["SESSION_SECRET", env.SESSION_SECRET],
+  ] as const) {
+    if (insecureSecrets.has(value) || value.length < 32) {
+      throw new Error(
+        `${key} must be a strong non-default value before production deployment`,
+      );
+    }
+  }
+
+  if (
+    !/^postgres(?:ql)?:\/\//i.test(env.DATABASE_URL) ||
+    /(?:^|@)(?:localhost|127\.0\.0\.1|\[::1\])(?::|\/|$)/i.test(
+      env.DATABASE_URL,
+    ) ||
+    /USER:PASSWORD|STAGING_HOST|CHANGE_ME/i.test(env.DATABASE_URL)
+  ) {
+    throw new Error(
+      "DATABASE_URL must point to an explicit production database before production deployment",
+    );
+  }
+
+  if (
+    env.CORS_ORIGIN === "*" ||
+    /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::|\/|$)/i.test(env.CORS_ORIGIN)
+  ) {
+    throw new Error(
+      "CORS_ORIGIN must be an explicit non-localhost origin before production deployment",
+    );
+  }
 }

@@ -13,7 +13,10 @@ contract PlayChainToken is ERC20, AccessControl, Pausable {
     event BridgeMint(address indexed to, uint256 amount);
     event BridgeBurn(address indexed from, uint256 amount);
 
+    error ZeroAddress();
+
     constructor(address admin) ERC20("WHITE", "$WHITE") {
+        if (admin == address(0)) revert ZeroAddress();
         _grantRole(DEFAULT_ADMIN_ROLE, admin);
     }
 

@@ -2,6 +2,7 @@ import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
 import { TransactionHistoryService } from "../../blockchain/transaction-history.js";
 import { paginationSchema } from "../../lib/pagination.js";
+import { adminGuard } from "../administration/security.js";
 
 const service = new TransactionHistoryService();
 
@@ -64,20 +65,32 @@ export const transactionHistoryModule: FastifyPluginAsync = async (app) => {
     );
   });
 
-  app.post("/sync", async (request) => {
-    const body = syncSchema.parse(request.body ?? {});
-    return service.syncIndexedEvents(body);
-  });
+  app.post(
+    "/sync",
+    { preHandler: adminGuard("transactions.monitor") },
+    async (request) => {
+      const body = syncSchema.parse(request.body ?? {});
+      return service.syncIndexedEvents(body);
+    },
+  );
 
-  app.post("/monitor", async (request) => {
-    const body = monitorSchema.parse(request.body ?? {});
-    return service.monitorPending(body);
-  });
+  app.post(
+    "/monitor",
+    { preHandler: adminGuard("transactions.monitor") },
+    async (request) => {
+      const body = monitorSchema.parse(request.body ?? {});
+      return service.monitorPending(body);
+    },
+  );
 
-  app.post("/link", async (request) => {
-    const body = linkSchema.parse(request.body);
-    return service.linkOperation(body);
-  });
+  app.post(
+    "/link",
+    { preHandler: adminGuard("transactions.monitor") },
+    async (request) => {
+      const body = linkSchema.parse(request.body);
+      return service.linkOperation(body);
+    },
+  );
 
   app.get("/id/:id", async (request) => {
     const { id } = request.params as { id: string };

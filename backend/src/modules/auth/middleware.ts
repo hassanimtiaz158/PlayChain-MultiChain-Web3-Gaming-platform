@@ -17,19 +17,27 @@ export async function authenticate(request: FastifyRequest): Promise<void> {
   }
 
   const payload = currentUser(request);
-  if (payload.sessionId) {
-    const session = await prisma.session.findUnique({
-      where: { id: payload.sessionId },
-    });
-    if (
-      !session ||
-      session.consumed ||
-      session.walletAddress.toLowerCase() !==
-        payload.walletAddress?.toLowerCase() ||
-      session.chainId !== payload.chainId
-    ) {
-      throw new UnauthorizedError("Invalid or expired session");
-    }
+  if (
+    !payload.sessionId ||
+    !payload.walletAddress ||
+    !payload.chainId ||
+    !payload.sub
+  ) {
+    throw new UnauthorizedError("Invalid or expired session");
+  }
+
+  const session = await prisma.session.findUnique({
+    where: { id: payload.sessionId },
+  });
+  if (
+    !session ||
+    session.userId !== payload.sub ||
+    session.expiresAt.getTime() <= Date.now() ||
+    session.walletAddress.toLowerCase() !==
+      payload.walletAddress.toLowerCase() ||
+    session.chainId !== payload.chainId
+  ) {
+    throw new UnauthorizedError("Invalid or expired session");
   }
 }
 

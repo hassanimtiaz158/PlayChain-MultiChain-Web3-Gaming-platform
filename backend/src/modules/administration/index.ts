@@ -230,13 +230,17 @@ function paginationFrom(query: { page?: unknown; limit?: unknown }) {
 }
 
 export const administrationModule: FastifyPluginAsync = async (app) => {
+  const authRateLimit = {
+    rateLimit: { max: 20, timeWindow: "1 minute" },
+  };
+
   // Administrator authentication: challenge, verify, profile and logout.
-  app.post("/auth/nonce", async (request) => {
+  app.post("/auth/nonce", { config: authRateLimit }, async (request) => {
     const body = z.object({ address: z.string().min(1) }).parse(request.body);
     return adminAuth.createChallenge(body.address);
   });
 
-  app.post("/auth/verify", async (request) => {
+  app.post("/auth/verify", { config: authRateLimit }, async (request) => {
     const body = z
       .object({
         address: z.string().min(1),

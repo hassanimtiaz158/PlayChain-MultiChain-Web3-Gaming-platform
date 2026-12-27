@@ -1,5 +1,7 @@
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
+import { authenticate } from "../auth/middleware.js";
+import { assertOwnedGameSession } from "../helpers.js";
 import { GameEventService } from "./service.js";
 
 const service = new GameEventService();
@@ -20,8 +22,9 @@ export const gameEventsModule: FastifyPluginAsync = async (app) => {
     return service.list(query.chainId, query.suspicious);
   });
 
-  app.post("/", async (request) => {
+  app.post("/", { preHandler: authenticate }, async (request) => {
     const body = createSchema.parse(request.body);
+    await assertOwnedGameSession(body.gameSessionId, request);
     return service.create(body);
   });
 };

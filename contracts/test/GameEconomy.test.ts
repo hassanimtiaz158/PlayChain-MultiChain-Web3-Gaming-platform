@@ -22,6 +22,7 @@ describe("GameEconomy", () => {
     await economy.write.setPackagePrice([1n, 50n]);
     await economy.write.setUpgradePrice([2n, 100n]);
     await economy.write.setBoostPrice([3n, 100n]);
+    await economy.write.setBoostDuration([3n, 3_600n]);
     await economy.write.setRewardAmount([4n, 50n]);
 
     await token.write.approve([economy.address, 1_000n], {
@@ -32,7 +33,7 @@ describe("GameEconomy", () => {
     await economy.write.purchase([1n, 2n], { account: player.account });
     await economy.write.reward([player.account.address, 4n, 3n]);
     await economy.write.buyUpgrade([2n, 4n], { account: player.account });
-    await economy.write.activateBoost([3n, 3_600n, 5n], {
+    await economy.write.activateBoost([3n, 5n], {
       account: player.account,
     });
 

@@ -16,15 +16,17 @@ const verifySchema = walletSchema.extend({
   signature: z.string().min(1),
 });
 
-export const authModule: FastifyPluginAsync = async (app) => {
-  app.get("/", async () => service.listSessions());
+const AUTH_RATE_LIMIT = {
+  rateLimit: { max: 20, timeWindow: "1 minute" },
+};
 
-  app.post("/nonce", async (request) => {
+export const authModule: FastifyPluginAsync = async (app) => {
+  app.post("/nonce", { config: AUTH_RATE_LIMIT }, async (request) => {
     const body = walletSchema.parse(request.body);
     return service.createNonce(body.walletAddress, body.chainId);
   });
 
-  app.post("/verify", async (request) => {
+  app.post("/verify", { config: AUTH_RATE_LIMIT }, async (request) => {
     const body = verifySchema.parse(request.body);
     const { user, session } = await service.verify(
       body.walletAddress,

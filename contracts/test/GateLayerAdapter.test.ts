@@ -38,7 +38,10 @@ describe("GateLayerTokenAdapter", () => {
     assert.equal(await token.read.balanceOf([adapter.address]), 100n);
     assert.equal(await adapter.read.lockedBalance(), 100n);
 
-    const record = (await adapter.read.outgoing([1n])) as unknown as Outgoing;
+    const record = (await adapter.read.outgoing([
+      player.account.address,
+      1n,
+    ])) as unknown as Outgoing;
     assert.equal(record[0].toLowerCase(), player.account.address.toLowerCase());
     assert.equal(record[1], 30101);
     assert.equal(record[2], 100n);
@@ -60,7 +63,10 @@ describe("GateLayerTokenAdapter", () => {
     assert.equal(await token.read.balanceOf([player.account.address]), 1_000n);
     assert.equal(await adapter.read.lockedBalance(), 0n);
 
-    const released = (await adapter.read.outgoing([1n])) as unknown as Outgoing;
+    const released = (await adapter.read.outgoing([
+      player.account.address,
+      1n,
+    ])) as unknown as Outgoing;
     assert.equal(released[5], 1);
     await assert.rejects(
       adapter.write.release([player.account.address, 1n, record[4]]),

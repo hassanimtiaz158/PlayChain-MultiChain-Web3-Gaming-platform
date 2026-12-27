@@ -1,7 +1,9 @@
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
+import { adminGuard } from "../administration/security.js";
 import { EconomyConfigService } from "../administration/economy-config.js";
-import { requireFound } from "../helpers.js";
+import { authenticate } from "../auth/middleware.js";
+import { requireFound, resolveOwnedWallet } from "../helpers.js";
 import { PAYMENT_KINDS } from "./catalog.js";
 import { PaymentService } from "./service.js";
 
@@ -46,13 +48,18 @@ export const paymentsModule: FastifyPluginAsync = async (app) => {
     return service.listPrices(query.chainId);
   });
 
-  app.put("/prices", async (request) => {
-    const body = priceSchema.parse(request.body);
-    return economy.updatePrice(body, body);
-  });
+  app.put(
+    "/prices",
+    { preHandler: adminGuard("economy.write") },
+    async (request) => {
+      const body = priceSchema.parse(request.body);
+      return economy.updatePrice(body, body);
+    },
+  );
 
-  app.post("/submit", async (request) => {
+  app.post("/submit", { preHandler: authenticate }, async (request) => {
     const body = submitSchema.parse(request.body);
+    await resolveOwnedWallet(body.walletAddress, body.chainId, request);
     return service.submit(body);
   });
 

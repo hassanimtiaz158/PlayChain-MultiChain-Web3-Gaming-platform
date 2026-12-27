@@ -1,7 +1,15 @@
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
+import { adminGuard } from "../administration/security.js";
+import { authenticate } from "../auth/middleware.js";
 import { EconomyConfigService } from "../administration/economy-config.js";
-import { requireFound, resolveWalletUser } from "../helpers.js";
+import {
+  assertOwnedGameSession,
+  assertOwnedReward,
+  requireFound,
+  resolveOwnedWallet,
+  resolveWalletUser,
+} from "../helpers.js";
 import { RewardService } from "./service.js";
 
 const service = new RewardService();
@@ -53,21 +61,27 @@ export const rewardsModule: FastifyPluginAsync = async (app) => {
     return service.listRules(query.chainId);
   });
 
-  app.put("/rules", async (request) => {
-    const body = ruleSchema.parse(request.body);
-    return economy.updateRewardRule(
-      { ...body, enabled: body.enabled ?? true },
-      body,
-    );
-  });
+  app.put(
+    "/rules",
+    { preHandler: adminGuard("economy.write") },
+    async (request) => {
+      const body = ruleSchema.parse(request.body);
+      return economy.updateRewardRule(
+        { ...body, enabled: body.enabled ?? true },
+        body,
+      );
+    },
+  );
 
-  app.post("/process", async (request) => {
+  app.post("/process", { preHandler: authenticate }, async (request) => {
     const body = processSchema.parse(request.body);
+    await assertOwnedGameSession(body.sessionId, request);
     return service.process(body);
   });
 
-  app.post("/claim", async (request) => {
+  app.post("/claim", { preHandler: authenticate }, async (request) => {
     const body = walletClaimSchema.parse(request.body);
+    await resolveOwnedWallet(body.wallet, body.chainId, request);
     return service.claimByWallet(body.wallet, body.chainId, body.txHash);
   });
 
@@ -76,19 +90,29 @@ export const rewardsModule: FastifyPluginAsync = async (app) => {
     return requireFound(await service.findById(id), "Reward not found");
   });
 
-  app.get("/:id/claim-payload", async (request) => {
-    const { id } = request.params as { id: string };
-    return service.claimPayload(id);
-  });
+  app.get(
+    "/:id/claim-payload",
+    { preHandler: authenticate },
+    async (request) => {
+      const { id } = request.params as { id: string };
+      await assertOwnedReward(id, request);
+      return service.claimPayload(id);
+    },
+  );
 
-  app.post("/:id/approve", async (request) => {
-    const { id } = request.params as { id: string };
-    return service.approve(id);
-  });
+  app.post(
+    "/:id/approve",
+    { preHandler: adminGuard("economy.write") },
+    async (request) => {
+      const { id } = request.params as { id: string };
+      return service.approve(id);
+    },
+  );
 
-  app.post("/:id/claim", async (request) => {
+  app.post("/:id/claim", { preHandler: authenticate }, async (request) => {
     const { id } = request.params as { id: string };
     const body = claimSchema.parse(request.body);
+    await assertOwnedReward(id, request);
     return service.claim(id, body.txHash);
   });
 };
