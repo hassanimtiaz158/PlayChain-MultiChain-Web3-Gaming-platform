@@ -136,6 +136,9 @@ describe("Reward processing", () => {
 
     expect(result.eligible).toBe(true);
     expect(result.rule).toMatchObject({ rewardId: "2", amount: "5" });
+    const created = spies.rewardCreate.mock.calls[0][0].data as {
+      nonce: number;
+    };
     expect(spies.rewardCreate.mock.calls[0][0].data).toMatchObject({
       userId: "user-1",
       chainId: 1,
@@ -144,6 +147,9 @@ describe("Reward processing", () => {
       amount: "5",
       status: "approved",
     });
+    // RewardRecord.nonce is a 32-bit integer; millisecond timestamps overflow it.
+    expect(created.nonce).toBeGreaterThan(0);
+    expect(created.nonce).toBeLessThanOrEqual(2_147_483_647);
     expect(result.claim).toMatchObject({
       chainKey: "ethereum",
       player: "0xabc",

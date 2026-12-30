@@ -101,6 +101,18 @@ describe("Bridge state machine", () => {
       increment: 1,
     });
 
+    spies.update.mockClear();
+    spies.findUnique.mockResolvedValue({
+      id: "bridge-1",
+      status: "FAILED",
+      sourceTx: null,
+      destTx: null,
+    });
+    await service.retry("bridge-1", "source");
+    expect(spies.update.mock.calls[0][0].data.attempts).toEqual({
+      increment: 1,
+    });
+
     spies.findUnique.mockResolvedValue({
       id: "bridge-1",
       status: "COMPLETED",

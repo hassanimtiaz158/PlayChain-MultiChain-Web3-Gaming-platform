@@ -60,11 +60,13 @@ export class AuthService {
     if (!valid) throw new UnauthorizedError("Invalid wallet signature");
 
     return prisma.$transaction(async (tx) => {
-      const wallet = await tx.wallet.findUnique({
-        where: {
-          address_chainId: { address: walletAddress, chainId },
-        },
+      // Match wallets case-insensitively so the same address on another chain
+      // links to the existing user instead of creating a duplicate account.
+      const existingWallets = await tx.wallet.findMany({
+        where: { address: { equals: walletAddress, mode: "insensitive" } },
+        orderBy: { createdAt: "asc" },
       });
+      const wallet = existingWallets.find((item) => item.chainId === chainId);
 
       let user;
       if (wallet) {
@@ -73,6 +75,15 @@ export class AuthService {
         });
         if (!existing) throw new NotFoundError("User not found");
         user = existing;
+      } else if (existingWallets[0]) {
+        const existing = await tx.user.findUnique({
+          where: { id: existingWallets[0].userId },
+        });
+        if (!existing) throw new NotFoundError("User not found");
+        user = existing;
+        await tx.wallet.create({
+          data: { userId: user.id, address: walletAddress, chainId },
+        });
       } else {
         user = await tx.user.create({ data: {} });
         await tx.wallet.create({

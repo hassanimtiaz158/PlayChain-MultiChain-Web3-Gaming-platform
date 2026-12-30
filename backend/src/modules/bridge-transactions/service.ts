@@ -178,7 +178,9 @@ export class BridgeTransactionService {
       assertTransition(from, to);
 
       const incrementAttempt =
-        to === "RETRY_REQUIRED" || from === "RETRY_REQUIRED";
+        to === "RETRY_REQUIRED" ||
+        from === "RETRY_REQUIRED" ||
+        from === "FAILED";
 
       return tx.bridgeTransaction.update({
         where: { id },

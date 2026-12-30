@@ -129,7 +129,8 @@ export class RewardService {
       };
     }
 
-    const nonce = Date.now();
+    // RewardRecord.nonce is a PostgreSQL 32-bit integer; Date.now() overflows it.
+    const nonce = Math.floor(Date.now() / 1000);
     const reward = await prisma.rewardRecord.create({
       data: {
         userId: session.userId,
@@ -188,7 +189,7 @@ export class RewardService {
       ...(contract ? { contract } : {}),
       player: wallet.address,
       rewardId: Number(reward.rewardId ?? 1),
-      nonce: reward.nonce ?? Date.now(),
+      nonce: reward.nonce ?? Math.floor(Date.now() / 1000),
       amount: reward.amount,
     };
   }

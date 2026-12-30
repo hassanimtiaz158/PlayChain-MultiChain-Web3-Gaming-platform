@@ -25,6 +25,16 @@ export async function buildApp() {
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
 
+  // Some admin/indexing responses carry viem bigint values; normalize them to
+  // decimal strings before Fastify JSON serialization instead of failing 500.
+  app.addHook("preSerialization", async (_request, _reply, payload) =>
+    JSON.parse(
+      JSON.stringify(payload, (_key, value) =>
+        typeof value === "bigint" ? value.toString() : value,
+      ),
+    ),
+  );
+
   await app.register(helmet);
   await app.register(cors, { origin: env.CORS_ORIGIN });
   await app.register(rateLimit, {

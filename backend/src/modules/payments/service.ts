@@ -367,7 +367,8 @@ export class PaymentService {
       payment,
       verified: receipt.verified,
       chainId: input.chainId,
-      blockNumber: receipt.blockNumber ?? null,
+      blockNumber:
+        receipt.blockNumber != null ? Number(receipt.blockNumber) : null,
       transactionHash: receipt.transactionHash ?? input.txHash,
       effect: { kind: input.kind, itemId: input.itemId, bonus: price.bonus },
     };

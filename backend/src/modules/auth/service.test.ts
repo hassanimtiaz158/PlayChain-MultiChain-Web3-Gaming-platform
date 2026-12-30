@@ -13,6 +13,7 @@ const spies = vi.hoisted(() => ({
   sessionDeleteMany: vi.fn(),
   sessionFindMany: vi.fn(),
   walletFindUnique: vi.fn(),
+  walletFindMany: vi.fn(),
   walletCreate: vi.fn(),
   userFindUnique: vi.fn(),
   userCreate: vi.fn(),
@@ -37,6 +38,7 @@ vi.mock("../../lib/prisma.js", () => {
     },
     wallet: {
       findUnique: spies.walletFindUnique,
+      findMany: spies.walletFindMany,
       create: spies.walletCreate,
     },
     user: {
@@ -81,6 +83,7 @@ beforeEach(() => {
   spies.sessionDeleteMany.mockResolvedValue({ count: 1 });
   spies.sessionFindMany.mockResolvedValue([]);
   spies.walletFindUnique.mockResolvedValue(null);
+  spies.walletFindMany.mockResolvedValue([]);
   spies.walletCreate.mockImplementation(async ({ data }: { data: object }) => ({
     id: "wallet-1",
     ...data,
@@ -179,12 +182,14 @@ describe("AuthService", () => {
       ...baseSession(),
       walletAddress: WALLET.toUpperCase(),
     });
-    spies.walletFindUnique.mockResolvedValueOnce({
-      id: "wallet-1",
-      userId: "user-1",
-      address: WALLET,
-      chainId: 1,
-    });
+    spies.walletFindMany.mockResolvedValueOnce([
+      {
+        id: "wallet-1",
+        userId: "user-1",
+        address: WALLET,
+        chainId: 1,
+      },
+    ]);
 
     const result = await service.verify(WALLET, 1, NONCE, "0xsig");
 
@@ -193,8 +198,9 @@ describe("AuthService", () => {
       message: buildAuthMessage(WALLET, 1, NONCE),
       signature: "0xsig",
     });
-    expect(spies.walletFindUnique).toHaveBeenCalledWith({
-      where: { address_chainId: { address: WALLET, chainId: 1 } },
+    expect(spies.walletFindMany).toHaveBeenCalledWith({
+      where: { address: { equals: WALLET, mode: "insensitive" } },
+      orderBy: { createdAt: "asc" },
     });
     expect(spies.userFindUnique).toHaveBeenCalledWith({
       where: { id: "user-1" },
@@ -234,14 +240,50 @@ describe("AuthService", () => {
     expect(result.user).toMatchObject({ id: "user-new" });
   });
 
+  it("links the same wallet on a second chain to the existing user", async () => {
+    const service = new AuthService();
+    spies.sessionFindUnique.mockResolvedValueOnce({
+      ...baseSession(),
+      chainId: 56,
+      nonce: "56:cross-chain",
+    });
+    spies.walletFindMany.mockResolvedValueOnce([
+      {
+        id: "wallet-1",
+        userId: "user-1",
+        address: WALLET.toLowerCase(),
+        chainId: 1,
+      },
+    ]);
+
+    const result = await service.verify(
+      WALLET.toUpperCase(),
+      56,
+      "56:cross-chain",
+      "0xsig",
+    );
+
+    expect(spies.userCreate).not.toHaveBeenCalled();
+    expect(spies.walletCreate).toHaveBeenCalledWith({
+      data: { userId: "user-1", address: WALLET.toUpperCase(), chainId: 56 },
+    });
+    expect(spies.sessionUpdate).toHaveBeenCalledWith({
+      where: { id: "session-1" },
+      data: { userId: "user-1", consumed: true },
+    });
+    expect(result.user).toMatchObject({ id: "user-1" });
+  });
+
   it("fails when an existing wallet references a missing user", async () => {
     const service = new AuthService();
-    spies.walletFindUnique.mockResolvedValueOnce({
-      id: "wallet-1",
-      userId: "missing-user",
-      address: WALLET,
-      chainId: 1,
-    });
+    spies.walletFindMany.mockResolvedValueOnce([
+      {
+        id: "wallet-1",
+        userId: "missing-user",
+        address: WALLET,
+        chainId: 1,
+      },
+    ]);
     spies.userFindUnique.mockResolvedValueOnce(null);
 
     await expect(
