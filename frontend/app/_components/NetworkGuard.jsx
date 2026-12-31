@@ -8,17 +8,27 @@ const NETWORK_NAMES = {
   1: "Ethereum",
   56: "BNB Smart Chain",
   10088: "GateLayer",
+  11155111: "Sepolia",
+  97: "BNB Smart Chain Testnet",
+  100881: "GateLayer Testnet",
 };
+
+const STAGING_NETWORK_IDS = [11155111, 97, 100881];
+const PRODUCTION_NETWORK_IDS = [1, 56, 10088];
 
 export default function NetworkGuard({ expectedChainId }) {
   const activeChainId = useChainId();
   const { switchChain, isPending } = useSwitchChain();
+  const supported =
+    process.env.NEXT_PUBLIC_STAGING === "true"
+      ? STAGING_NETWORK_IDS
+      : PRODUCTION_NETWORK_IDS;
   const mismatch = expectedChainId
     ? requiresNetworkSwitch(expectedChainId, activeChainId)
-    : activeChainId !== 1 && activeChainId !== 56 && activeChainId !== 10088;
+    : !supported.includes(activeChainId);
   if (!mismatch) return null;
 
-  const targetChainId = expectedChainId ?? 1;
+  const targetChainId = expectedChainId ?? supported[0];
   return (
     <StatusBanner
       tone="error"

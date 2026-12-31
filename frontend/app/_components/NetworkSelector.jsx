@@ -2,10 +2,16 @@
 
 import { useChainId, useSwitchChain } from "wagmi";
 
-const GAMEPLAY_NETWORKS = [
-  { id: 1, name: "Ethereum" },
-  { id: 56, name: "BNB Smart Chain" },
-];
+const GAMEPLAY_NETWORKS =
+  process.env.NEXT_PUBLIC_STAGING === "true"
+    ? [
+        { id: 11155111, name: "Sepolia" },
+        { id: 97, name: "BNB Smart Chain Testnet" },
+      ]
+    : [
+        { id: 1, name: "Ethereum" },
+        { id: 56, name: "BNB Smart Chain" },
+      ];
 
 export default function NetworkSelector() {
   const chainId = useChainId();

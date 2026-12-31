@@ -1,0 +1,90 @@
+# Phase 13 staging stack: PostgreSQL, Redis, backend, frontend.
+# Uses env_file: .env (copy from deploy/staging/.env.example).
+name: playchain-staging
+
+services:
+  postgres:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-playchain_staging}
+      POSTGRES_USER: ${POSTGRES_USER:-playchain_staging}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER:-playchain_staging} -d ${POSTGRES_DB:-playchain_staging}",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    build:
+      context: ../../backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+      REDIS_URL: ${REDIS_URL}
+    ports:
+      - "3001:3001"
+    command: >
+      sh -c "npm run db:migrate:deploy && node dist/server.js"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3001/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  frontend:
+    build:
+      context: ../../frontend
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
+        NEXT_PUBLIC_ETHEREUM_RPC_URL: ${NEXT_PUBLIC_ETHEREUM_RPC_URL}
+        NEXT_PUBLIC_BSC_RPC_URL: ${NEXT_PUBLIC_BSC_RPC_URL}
+        NEXT_PUBLIC_GATELAYER_RPC_URL: ${NEXT_PUBLIC_GATELAYER_RPC_URL}
+        NEXT_PUBLIC_WHITE_TOKEN_ETHEREUM: ${NEXT_PUBLIC_WHITE_TOKEN_ETHEREUM}
+        NEXT_PUBLIC_WHITE_TOKEN_BSC: ${NEXT_PUBLIC_WHITE_TOKEN_BSC}
+        NEXT_PUBLIC_WHITE_TOKEN_GATELAYER: ${NEXT_PUBLIC_WHITE_TOKEN_GATELAYER}
+        NEXT_PUBLIC_GAME_CONTRACT_ETHEREUM: ${NEXT_PUBLIC_GAME_CONTRACT_ETHEREUM}
+        NEXT_PUBLIC_GAME_CONTRACT_BSC: ${NEXT_PUBLIC_GAME_CONTRACT_BSC}
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "3000:3000"
+    command: ["npm", "run", "start", "--", "-H", "0.0.0.0", "-p", "3000"]
+
+volumes:
+  pgdata:

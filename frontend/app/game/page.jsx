@@ -25,6 +25,9 @@ import { GAMEPLAY_CHAIN_KEYS } from "@/app/chain/config";
 import StatusBanner from "@/app/_components/StatusBanner";
 
 const EMPTY_BOOST = { HP: 0, Armor: 0, Speed: 0, Luck: 0 };
+const GAMEPLAY_CHAIN_IDS =
+  process.env.NEXT_PUBLIC_STAGING === "true" ? [11155111, 97] : [1, 56];
+const PRIMARY_GAMEPLAY_CHAIN_ID = GAMEPLAY_CHAIN_IDS[0];
 
 export default function GamePage() {
   const [messageApi, contextHolder] = message.useMessage();
@@ -96,7 +99,11 @@ export default function GamePage() {
     async (playGameData) => {
       if (!address) return;
       const chainKey =
-        chainId === 1 ? "ethereum" : chainId === 56 ? "bsc" : null;
+        chainId === GAMEPLAY_CHAIN_IDS[0]
+          ? "ethereum"
+          : chainId === GAMEPLAY_CHAIN_IDS[1]
+            ? "bsc"
+            : null;
       if (!chainKey || !GAMEPLAY_CHAIN_KEYS.includes(chainKey)) {
         messageApi.error("Unsupported network. Switch to Ethereum or BSC.");
         return;
@@ -152,8 +159,8 @@ export default function GamePage() {
   const handlePayment = useCallback(
     async (paymentData) => {
       if (!address) return;
-      if (chainId !== 1 && chainId !== 56) {
-        messageApi.error("Unsupported network. Switch to Ethereum or BSC.");
+      if (!GAMEPLAY_CHAIN_IDS.includes(chainId)) {
+        messageApi.error("Unsupported network. Switch to a gameplay network.");
         return;
       }
       try {
@@ -253,14 +260,14 @@ export default function GamePage() {
         <TokenBalance />
       </div>
       <TransactionStatus hash={txHash} chainId={chainId} />
-      {chainId !== 1 && chainId !== 56 ? (
+      {!GAMEPLAY_CHAIN_IDS.includes(chainId) ? (
         <div className="flex h-full flex-col items-center justify-center gap-4">
-          <p>Unsupported network. Select Ethereum or BNB Smart Chain.</p>
+          <p>Unsupported network. Select a supported gameplay network.</p>
           <button
             className="text-[var(--color-text-brand)]"
-            onClick={() => switchChain({ chainId: 1 })}
+            onClick={() => switchChain({ chainId: PRIMARY_GAMEPLAY_CHAIN_ID })}
           >
-            Switch to Ethereum
+            Switch to gameplay network
           </button>
         </div>
       ) : isPortrait ? (

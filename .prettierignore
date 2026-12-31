@@ -13,3 +13,4 @@ package-lock.json
 yarn.lock
 pnpm-lock.yaml
 docs/
+deploy/staging/.env

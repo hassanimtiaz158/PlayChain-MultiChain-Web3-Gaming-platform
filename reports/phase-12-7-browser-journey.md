@@ -1,17 +1,17 @@
 # Phase 12.7 Browser Journey Report
 
-Generated: 2026-12-30T15:26:35.948Z
+Generated: 2026-12-31T13:28:13.186Z
 
 **Result:** 6/6 passed, 0 failed
 
 | Step | Status | Duration | Detail |
 | --- | --- | ---: | --- |
-| home page renders and wallet connect completes signed authentication | PASS | 3139ms |  |
-| token page shows catalog, purchases, upgrades, boosts, rewards and bridge routes | PASS | 1600ms |  |
-| purchase UI submits an authenticated purchase to the backend | PASS | 1401ms |  |
-| network selector switches chains and recovers | PASS | 1144ms |  |
-| bridge route selection fetches a quote from the backend | PASS | 1323ms |  |
-| game shell mounts without Unity artifacts | PASS | 752ms |  |
+| home page renders and wallet connect completes signed authentication | PASS | 3088ms |  |
+| token page shows catalog, purchases, upgrades, boosts, rewards and bridge routes | PASS | 1488ms |  |
+| purchase UI submits an authenticated purchase to the backend | PASS | 1480ms |  |
+| network selector switches chains and recovers | PASS | 1251ms |  |
+| bridge route selection fetches a quote from the backend | PASS | 1507ms |  |
+| game shell mounts without Unity artifacts | PASS | 711ms |  |
 
 ## Findings
 

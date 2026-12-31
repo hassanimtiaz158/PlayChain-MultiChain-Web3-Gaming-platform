@@ -96,6 +96,7 @@ coverage.json
 .coverage_contracts/
 .hardhat/
 deployments/localhost/
+deployments/staging-*.json
 chain-data/
 anvil-data/
 
